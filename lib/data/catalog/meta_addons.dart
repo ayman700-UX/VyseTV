@@ -267,10 +267,17 @@ abstract final class MetaAddons {
     return ids.length > 1 && ids.any((v) => v.startsWith(id));
   }
 
-  static String? _http(Object? v) => v is String && v.startsWith('http') ? v : null;
+  static bool isPlaceholderArt(String? url) {
+    if (url == null) return false;
+    final low = url.toLowerCase();
+    return low.contains('/default-avatar.') || low.contains('/cropped-hs-');
+  }
+
+  static String? _http(Object? v) => v is String && v.startsWith('http') && !isPlaceholderArt(v) ? v : null;
 
   /// A picture: a full address, or a TMDB picture path (`/abc.jpg`, which [Media] draws from TMDB).
-  static String? _picture(Object? v) => v is String && (v.startsWith('http') || (v.startsWith('/') && v.length > 1)) ? v : null;
+  static String? _picture(Object? v) =>
+      v is String && (v.startsWith('http') || (v.startsWith('/') && v.length > 1)) && !isPlaceholderArt(v) ? v : null;
 
   static int? _positive(Object? v) => switch (v) {
     final num n when n > 0 => n.toInt(),

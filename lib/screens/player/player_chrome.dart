@@ -13,6 +13,7 @@ import '../../dpad/input_mode_tracker.dart';
 import '../../data/sources/addons.dart' show Addon;
 import '../../data/sources/badges.dart' show SourceBadge;
 import '../../data/playback/intro_db.dart' show Segment;
+import '../../data/playback/seek_thumbs.dart';
 import '../../widgets/common.dart';
 import '../../widgets/section_chrome.dart' show NetImage;
 import 'sources_page.dart' show AddonLogo, BadgeRow;
@@ -185,11 +186,13 @@ class PlayerRail extends StatefulWidget {
     required this.onSeek,
     this.chapters = const [],
     this.marks = const [],
+    this.thumbs,
     this.seekSeconds = 10,
   });
 
   /// How far one press of Left or Right moves, with focus on the rail.
   final int seekSeconds;
+  final SeekThumbTrack? thumbs;
   final ValueListenable<Duration> position;
   final ValueListenable<Duration> duration;
   final ValueListenable<Duration> buffered;
@@ -302,11 +305,11 @@ class _PlayerRailState extends State<PlayerRail> with SingleTickerProviderStateM
                 if (time != null && total > Duration.zero)
                   Positioned(
                     bottom: 26,
-                    left: (shown! * w - 80).clamp(0.0, math.max(0.0, w - 160)),
-                    width: 160,
+                    left: (shown! * w - 90).clamp(0.0, math.max(0.0, w - 180)),
+                    width: 180,
                     child: IgnorePointer(
                       child: Center(
-                        child: _RailBubble(time: time, chapter: chapter?.title),
+                        child: _RailBubble(time: time, chapter: chapter?.title, thumbs: widget.thumbs),
                       ),
                     ),
                   ),
@@ -321,35 +324,87 @@ class _PlayerRailState extends State<PlayerRail> with SingleTickerProviderStateM
 }
 
 class _RailBubble extends StatelessWidget {
-  const _RailBubble({required this.time, this.chapter});
+  const _RailBubble({required this.time, this.chapter, this.thumbs});
   final Duration time;
   final String? chapter;
+  final SeekThumbTrack? thumbs;
 
   @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-    decoration: BoxDecoration(
-      color: const Color(0xF20E1020),
-      borderRadius: BorderRadius.circular(8),
-      border: Border.all(color: VyseDark.stroke),
-    ),
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          formatTime(time),
-          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, fontFeatures: [FontFeature.tabularFigures()]),
-        ),
-        if (chapter != null && chapter!.isNotEmpty)
+  Widget build(BuildContext context) {
+    final cue = thumbs?.at(time);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: const Color(0xF20E1020),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: VyseDark.stroke),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (cue != null) ...[
+            _SeekThumbFrame(track: thumbs!, cue: cue),
+            const SizedBox(height: 6),
+          ],
           Text(
-            chapter!,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 11, color: VyseDark.textDim),
+            formatTime(time),
+            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, fontFeatures: [FontFeature.tabularFigures()]),
           ),
-      ],
-    ),
-  );
+          if (chapter != null && chapter!.isNotEmpty)
+            Text(
+              chapter!,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 11, color: VyseDark.textDim),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SeekThumbFrame extends StatefulWidget {
+  const _SeekThumbFrame({required this.track, required this.cue});
+  final SeekThumbTrack track;
+  final SeekThumbCue cue;
+
+  @override
+  State<_SeekThumbFrame> createState() => _SeekThumbFrameState();
+}
+
+class _SeekThumbFrameState extends State<_SeekThumbFrame> {
+  @override
+  void initState() {
+    super.initState();
+    _prime();
+  }
+
+  @override
+  void didUpdateWidget(covariant _SeekThumbFrame oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.cue.imageUrl != widget.cue.imageUrl || oldWidget.track != widget.track) _prime();
+  }
+
+  void _prime() {
+    if (widget.track.cachedImage(widget.cue.imageUrl) != null) return;
+    widget.track.loadImage(widget.cue.imageUrl).then((img) {
+      if (mounted && img != null) setState(() {});
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final img = widget.track.cachedImage(widget.cue.imageUrl);
+    if (img == null) return const SizedBox.shrink();
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(5),
+      child: SizedBox(
+        width: 152,
+        height: 85.5,
+        child: CustomPaint(painter: SeekThumbPainter(image: img, crop: widget.cue.crop)),
+      ),
+    );
+  }
 }
 
 class _RailPainter extends CustomPainter {
@@ -492,6 +547,49 @@ class PlayerDock extends StatelessWidget {
       builder: (context, c) {
         final wide = c.maxWidth >= 860; // everything
         final mid = c.maxWidth >= 620; // the slider and the shortcuts go first
+        final capsule = _Capsule(
+          children: [
+            if (onPrevious != null && mid) _Tool(icon: Icons.skip_previous_rounded, tooltip: 'Previous episode (P)', onTap: onPrevious!),
+            if (onNext != null) _Tool(icon: Icons.skip_next_rounded, tooltip: 'Next episode (N)', onTap: onNext!),
+            if (onEpisodes != null) _Tool(icon: Icons.video_library_outlined, tooltip: 'Episodes (E)', onTap: onEpisodes!),
+            _Tool(
+              icon: subtitlesOn ? Icons.closed_caption_rounded : Icons.closed_caption_off_outlined,
+              tooltip: 'Subtitles (C)',
+              on: subtitlesOn,
+              onTap: onSubtitles,
+            ),
+            if (wide) ...[
+              _Tool(icon: Icons.graphic_eq_rounded, tooltip: 'Audio', onTap: onAudio),
+              _Tool(icon: Icons.speed_rounded, tooltip: 'Speed', onTap: onSpeed),
+              _Tool(icon: Icons.stream_rounded, tooltip: 'Sources', onTap: onSources),
+            ],
+            _Tool(icon: Icons.tune_rounded, tooltip: 'Settings (S)', onTap: onSettings),
+            if (onPip != null && mid) _Tool(icon: Icons.picture_in_picture_alt_rounded, tooltip: 'Picture-in-picture (I)', onTap: onPip!),
+            if (onFullscreen != null)
+              _Tool(icon: fullscreen ? Icons.fullscreen_exit_rounded : Icons.fullscreen_rounded, tooltip: 'Full screen (F)', onTap: onFullscreen!),
+          ],
+        );
+        if (!mid) {
+          return SizedBox(
+            height: 60,
+            child: Row(
+              children: [
+                if (showVolume) ...[
+                  _Volume(volume: volume, max: maxVolume, onVolume: onVolume, slider: false),
+                  const SizedBox(width: 8),
+                ],
+                PlayKey(paused: paused, onTap: onPause),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Align(
+                    alignment: Alignment.centerRight,
+                    child: SingleChildScrollView(scrollDirection: Axis.horizontal, child: capsule),
+                  ),
+                ),
+              ],
+            ),
+          );
+        }
         return SizedBox(
           height: 60,
           child: Stack(
@@ -501,38 +599,17 @@ class PlayerDock extends StatelessWidget {
                 children: [
                   if (showVolume) _Volume(volume: volume, max: maxVolume, onVolume: onVolume, slider: mid),
                   const Spacer(),
-                  _Capsule(
-                    children: [
-                      if (onPrevious != null && mid) _Tool(icon: Icons.skip_previous_rounded, tooltip: 'Previous episode (P)', onTap: onPrevious!),
-                      if (onNext != null) _Tool(icon: Icons.skip_next_rounded, tooltip: 'Next episode (N)', onTap: onNext!),
-                      if (onEpisodes != null) _Tool(icon: Icons.video_library_outlined, tooltip: 'Episodes (E)', onTap: onEpisodes!),
-                      _Tool(
-                        icon: subtitlesOn ? Icons.closed_caption_rounded : Icons.closed_caption_off_outlined,
-                        tooltip: 'Subtitles (C)',
-                        on: subtitlesOn,
-                        onTap: onSubtitles,
-                      ),
-                      if (wide) ...[
-                        _Tool(icon: Icons.graphic_eq_rounded, tooltip: 'Audio', onTap: onAudio),
-                        _Tool(icon: Icons.speed_rounded, tooltip: 'Speed', onTap: onSpeed),
-                        _Tool(icon: Icons.stream_rounded, tooltip: 'Sources', onTap: onSources),
-                      ],
-                      _Tool(icon: Icons.tune_rounded, tooltip: 'Settings (S)', onTap: onSettings),
-                      if (onPip != null && mid) _Tool(icon: Icons.picture_in_picture_alt_rounded, tooltip: 'Picture-in-picture (I)', onTap: onPip!),
-                      if (onFullscreen != null)
-                        _Tool(icon: fullscreen ? Icons.fullscreen_exit_rounded : Icons.fullscreen_rounded, tooltip: 'Full screen (F)', onTap: onFullscreen!),
-                    ],
-                  ),
+                  capsule,
                 ],
               ),
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  if (mid) _Skip(icon: back, tooltip: 'Back ${seekSeconds}s', onTap: onBack),
+                  _Skip(icon: back, tooltip: 'Back ${seekSeconds}s', onTap: onBack),
                   const SizedBox(width: 10),
                   PlayKey(paused: paused, onTap: onPause),
                   const SizedBox(width: 10),
-                  if (mid) _Skip(icon: fwd, tooltip: 'Forward ${seekSeconds}s', onTap: onForward),
+                  _Skip(icon: fwd, tooltip: 'Forward ${seekSeconds}s', onTap: onForward),
                 ],
               ),
             ],
