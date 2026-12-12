@@ -325,7 +325,9 @@
       headers: headers,
       timeout: init.timeout || 15000,
       // a novel plugin may take a bigger answer than other plugins (a site's whole index, an EPUB)
-      large: true
+      large: true,
+      // and is sent LNReader's own default headers (js_plugins.dart, _novelHeaders)
+      novel: true
     };
     if (textEncoding || init.encoding) opts.textEncoding = String(textEncoding || init.encoding);
     if (init._binary) opts.binary = true;
@@ -517,6 +519,52 @@
       if (typeof f === 'function') f.apply(h, e.slice(1));
     }
   };
+
+  // htmlparser2's DomHandler: a tree of tag/text/comment nodes with parent, prev, next and
+  // children, built from the parser's calls above (the stub before it built nothing)
+  function __DomHandler(callback, options) {
+    if (typeof callback === 'object' && callback !== null && typeof options !== 'function') {
+      options = callback;
+      callback = null;
+    }
+    this._callback = typeof callback === 'function' ? callback : null;
+    this._options = options || {};
+    this.dom = [];
+    this._tagStack = [];
+    var self = this;
+    function add(node) {
+      var parent = self._tagStack.length ? self._tagStack[self._tagStack.length - 1] : null;
+      var siblings = parent ? parent.children : self.dom;
+      node.parent = parent;
+      node.prev = siblings.length ? siblings[siblings.length - 1] : null;
+      node.next = null;
+      if (node.prev) node.prev.next = node;
+      siblings.push(node);
+      return node;
+    }
+    this.onreset = function () {
+      self.dom = [];
+      self._tagStack = [];
+    };
+    this.onopentag = function (name, attribs) {
+      self._tagStack.push(add({
+        type: name === 'script' || name === 'style' ? name : 'tag',
+        name: name,
+        attribs: attribs || {},
+        children: []
+      }));
+    };
+    this.ontext = function (data) { add({ type: 'text', data: String(data || '') }); };
+    this.oncomment = function (data) { add({ type: 'comment', data: String(data || '') }); };
+    this.onclosetag = function () { self._tagStack.pop(); };
+    this.onerror = function (err) { if (self._callback) self._callback(err, self.dom); };
+    this.onend = function () { if (self._callback) self._callback(null, self.dom); };
+  }
+
+  // (htmlparser2's parseDocument gives the Document node: cheerio's own, children and all)
+  function __parseDocument(data, options) {
+    return __cheerioLib.load(String(data || ''), Object.assign({ decodeEntities: true }, options || {}), false).root()[0];
+  }
 
   // dayjs as plugins use it (LNReader ships the real one): parsing as above, format() with its
   // tokens and the English long formats (LL is "December 7, 2016"), add/subtract, startOf/endOf,
@@ -801,6 +849,23 @@
     return __createPluginError(code, { status: status, message: message || ('HTTP ' + status), url: url });
   }
 
+  var __challengeTitles = ['bot verification', 'you are being redirected...', 'un instant...', 'one moment...',
+    'just a moment...', 'redirecting...', 'attention required! | cloudflare'];
+
+  function __isAppStoreUrl(url) {
+    return !!(url && /^https?:\/\/(?:play\.google\.com|apps\.apple\.com)(?:[\/?#]|$)/i.test(String(url)));
+  }
+
+  // a site's name without www. and its last part (www.site.com and site.net are the same site)
+  function __hostBase(url) {
+    var m = String(url).match(/^https?:\/\/([^\/?#]+)/i);
+    var host = (m ? m[1] : '').toLowerCase().replace(/^www\./, '');
+    if (!host) return '';
+    var parts = host.split('.');
+    if (parts.length > 1) parts.pop();
+    return parts.join('.');
+  }
+
   var __pluginErrorMod = {
     PluginError: __pluginError,
     NovelStatus: __novelStatus,
@@ -813,13 +878,27 @@
       }
       throw __httpError(res ? res.status : 0, opts && opts.message, res && res.url);
     },
-    isChallengeHtml: function (html) {
-      var s = String(html || '');
-      return /cf-browser-verification|Just a moment\.\.\.|challenge-platform/i.test(s);
+    isChallengeHtml: function (html, requestUrl, responseUrl) {
+      if (__isAppStoreUrl(responseUrl)) return false;
+      if (requestUrl && responseUrl) {
+        var a = __hostBase(requestUrl);
+        var b = __hostBase(responseUrl);
+        if (a && b && a !== b) return true;
+      }
+      var m = String(html || '').match(/<title[^>]*>([^<]*)<\/title>/i);
+      var title = m ? m[1].trim().toLowerCase() : '';
+      if (!title) return false;
+      return __challengeTitles.indexOf(title) !== -1 || /\bcloudflare\b/i.test(title);
     },
-    assertNoChallenge: function (html, status, url, msg) {
-      if (__pluginErrorMod.isChallengeHtml(html)) {
-        throw __createPluginError(__pluginError.Cloudflare, { status: status || 403, message: msg, url: url });
+    assertNoChallenge: function (html, requestUrl, responseUrl, msg) {
+      if (__isAppStoreUrl(responseUrl)) {
+        throw __createPluginError(__pluginError.InvalidResponse, {
+          message: msg || 'Site redirected to an app store; content is unavailable on the web.',
+          url: responseUrl
+        });
+      }
+      if (__pluginErrorMod.isChallengeHtml(html, requestUrl, responseUrl)) {
+        throw __createPluginError(__pluginError.Captcha, { status: 403, message: msg, url: responseUrl || requestUrl });
       }
     },
     isPluginError: function (e) { return !!(e instanceof Error && e.code); }
@@ -862,7 +941,8 @@
   var __moduleRegistry = {
     'cheerio': __cheerioCompat,
     'axios': __axiosLib,
-    'htmlparser2': { Parser: __HtmlParser, DomHandler: function () {} },
+    'htmlparser2': { Parser: __HtmlParser, DomHandler: __DomHandler, parseDocument: __parseDocument },
+    'domhandler': { DomHandler: __DomHandler, default: __DomHandler },
     'dayjs': __dayjs,
     'dayjs/plugin/relativeTime': function () {},
     'urlencode': __urlencode,
@@ -874,6 +954,7 @@
       default: __novelFetchApi
     },
     '@libs/storage': {
+      Storage: __storageApi,
       storage: __storageApi,
       localStorage: __localStorage,
       sessionStorage: __localStorage,
@@ -914,8 +995,10 @@
 
   function __getPlugin() {
     if (globalThis.__novelPlugin) return globalThis.__novelPlugin;
-    var ex = globalThis.module && globalThis.module.exports ? globalThis.module.exports : globalThis.exports;
-    if (ex && ex.default !== undefined) ex = ex.default;
+    // (module.exports, or exports when the script replaced it; under up to three defaults)
+    var modEx = globalThis.module && globalThis.module.exports;
+    var ex = modEx && (typeof modEx !== 'object' || Object.keys(modEx).length > 0 || modEx.default !== undefined) ? modEx : globalThis.exports;
+    for (var depth = 0; depth < 3 && ex && ex.default !== undefined; depth++) ex = ex.default;
     if (typeof ex === 'function') ex = new ex();
     if (!ex || typeof ex !== 'object') throw new Error('Novel plugin did not export a plugin instance');
     globalThis.__novelPlugin = ex;
