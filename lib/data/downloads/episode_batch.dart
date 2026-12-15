@@ -145,3 +145,122 @@ Future<({int queued, int skipped, int failed})> queueEpisodeDownloads(
   }
   return (queued: queued, skipped: skipped, failed: failed);
 }
+
+Future<DownloadRequest?> resolveMovieDownload(Media movie) async {
+  final detail = movie.year ?? '';
+  final meta = <String, Object?>{
+    if (movie.tmdbKnown) 'lookup': {'tmdb': movie.id, 'tv': false},
+  };
+  final preferAddons = !AppSettings.streamingMode.value || Addons.streamAddons.isNotEmpty;
+  if (preferAddons) {
+    final target = await Addons.target(movie);
+    final allowP2p = AppSettings.p2pStreaming.value && Torrents.supported;
+    final candidates = await Addons.best(
+      target,
+      where: (s) => s.playable && !s.usenet && (!s.torrent || Debrid.active || allowP2p),
+    );
+    for (final s in candidates) {
+      if (s.torrent && Debrid.active) {
+        try {
+          final file = await Debrid.resolve(s);
+          if (file.downloadUrl.startsWith('http')) {
+            return DownloadRequest(
+              title: movie.title,
+              detail: detail,
+              poster: movie.poster(),
+              kind: file.downloadUrl.toLowerCase().contains('.m3u8') ? DownloadKind.hls : DownloadKind.file,
+              url: file.downloadUrl,
+              subtitleLanguage: AppSettings.subtitleLanguage.value,
+              meta: meta,
+            );
+          }
+        } catch (_) {
+          continue;
+        }
+      } else if (!s.torrent && s.url.startsWith('http')) {
+        final hls = s.hls ?? s.url.toLowerCase().contains('.m3u8');
+        if (!hls && RegExp(r'\.mpd($|\?)', caseSensitive: false).hasMatch(s.url)) continue;
+        return DownloadRequest(
+          title: movie.title,
+          detail: detail,
+          poster: movie.poster(),
+          kind: hls ? DownloadKind.hls : DownloadKind.file,
+          url: s.url,
+          headers: s.headers,
+          subtitleLanguage: AppSettings.subtitleLanguage.value,
+          meta: meta,
+        );
+      }
+    }
+  }
+  if (!AppSettings.streamingMode.value && !movie.tmdbKnown) return null;
+  if (movie.tmdbKnown) {
+    final session = FilmSession(
+      tmdbId: movie.id,
+      isTv: false,
+      order: activeFilmSources(),
+      dash: false,
+    )..warmUp();
+    FilmLink? cursor;
+    for (var attempt = 0; attempt < 4; attempt++) {
+      final hit = await session.firstHit(after: cursor, stop: () => false);
+      if (hit == null) break;
+      cursor = hit;
+      final src = hit.stream;
+      if (src == null || !src.url.startsWith('http')) continue;
+      final uri = Uri.tryParse(src.url);
+      final host = uri?.host ?? '';
+      if (host == '127.0.0.1' || host == 'localhost' || host == '::1') continue;
+      var targetUrl = src.url;
+      if (src.hls) {
+        final variants = await StreamProxy.instance.variants(src.url).catchError((Object _) => const <StreamVariant>[]);
+        if (variants.isNotEmpty) targetUrl = variants.first.url;
+      }
+      return DownloadRequest(
+        title: movie.title,
+        detail: detail,
+        poster: movie.poster(),
+        kind: src.hls ? DownloadKind.hls : DownloadKind.file,
+        url: targetUrl,
+        headers: src.headers,
+        audioLanguage: AppSettings.audioLanguage.value.isEmpty ? null : AppSettings.audioLanguage.value,
+        subtitleLanguage: AppSettings.subtitleLanguage.value,
+        meta: meta,
+      );
+    }
+  }
+  return null;
+}
+
+Future<({int queued, int skipped, int failed})> queueMovieDownload(Media movie) async {
+  await Downloads.instance.initialize();
+  final detail = movie.year ?? '';
+  final already = Downloads.instance.items.any(
+    (d) => d.title == movie.title && d.state != DownloadState.failed && d.detail == detail,
+  );
+  if (already) return (queued: 0, skipped: 1, failed: 0);
+  try {
+    final req = await resolveMovieDownload(movie);
+    if (req == null) return (queued: 0, skipped: 0, failed: 1);
+    await Downloads.instance.add(req);
+    return (queued: 1, skipped: 0, failed: 0);
+  } on DownloadRefused {
+    return (queued: 0, skipped: 1, failed: 0);
+  } catch (_) {
+    return (queued: 0, skipped: 0, failed: 1);
+  }
+}
+
+Future<({int queued, int skipped, int failed})> queueMovieListDownload(List<Media> movies) async {
+  await Downloads.instance.initialize();
+  var queued = 0;
+  var skipped = 0;
+  var failed = 0;
+  for (final m in movies) {
+    final r = await queueMovieDownload(m);
+    queued += r.queued;
+    skipped += r.skipped;
+    failed += r.failed;
+  }
+  return (queued: queued, skipped: skipped, failed: failed);
+}

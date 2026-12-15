@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -10,6 +12,7 @@ import '../party/watch_start.dart';
 import '../player/player_episodes.dart' show AnimeEpisodeStore, EpisodeInfo, EpisodeStore;
 import '../home/up_next.dart';
 import '../player/player_page.dart';
+import '../search/open_link.dart';
 
 import '../../core/format.dart';
 import '../../core/layout.dart';
@@ -20,6 +23,11 @@ import '../../core/tv_theme.dart';
 import '../../data/anime/anilist.dart';
 import '../../data/playback/watch_progress.dart';
 import '../../data/app_settings.dart';
+import '../../data/downloads/downloads.dart';
+import '../../data/downloads/episode_batch.dart';
+import '../../data/playback/outside_play.dart';
+import '../../data/playback/stream_proxy.dart';
+import '../../data/subtitles/subtitles.dart' as sub;
 import '../../data/catalog/discover.dart';
 import '../../data/catalog/franchise.dart';
 import '../../data/catalog/meta_addons.dart';
@@ -39,6 +47,69 @@ import '../../widgets/tv.dart';
 import '../../data/trackers/tracker_hub.dart';
 
 part 'anime_details_page.dart';
+
+Future<void> _playMovie(BuildContext context, Media media, int? runtime) async {
+  Downloads.instance.initialize();
+  final detail = media.year ?? '';
+  final match = Downloads.instance.items.where((d) => d.title == media.title && d.state == DownloadState.done && d.detail == detail).toList();
+  final d = match.isEmpty ? null : match.first;
+  final exists = d != null && (d.isFolder ? await File('${d.path}${Platform.pathSeparator}index.m3u8').exists() : await File(d.path).exists());
+  if (d == null || !exists) {
+    await openPlayer(context, media, runtime: runtime);
+    return;
+  }
+  if (AppSettings.askWhenDownloaded.value) {
+    final choice = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: VyseColors.surface,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Text('Movie downloaded', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+        content: SizedBox(
+          width: 380,
+          child: Text('This movie is saved on this device. Play the local file, or look for a stream again?', style: TextStyle(color: VyseColors.textDim, height: 1.5)),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.pop(ctx, 'stream'), child: const Text('Play from stream')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: VyseColors.accent, foregroundColor: VyseColors.onAccent),
+            onPressed: () => Navigator.pop(ctx, 'local'),
+            child: const Text('Play local file', style: TextStyle(fontWeight: FontWeight.w800)),
+          ),
+        ],
+      ),
+    );
+    if (!context.mounted) return;
+    if (choice == 'stream') {
+      await openPlayer(context, media, runtime: runtime);
+      return;
+    }
+    if (choice != 'local') return;
+  }
+  final url = d.isFolder ? '${await StreamProxy.instance.serveFolder(d.path)}/index.m3u8' : d.path;
+  final resume = d.positionMs > 5000 && (d.durationMs == 0 || d.positionMs < d.durationMs * .95) ? Duration(milliseconds: d.positionMs) : null;
+  await playDirect(
+    context,
+    DirectPlayback(
+      title: [d.title, if (d.detail.isNotEmpty) d.detail.split(' · ').first].join(' · '),
+      url: url,
+      hls: d.isFolder,
+      label: 'Downloaded',
+      note: 'On this device',
+      resumeAt: resume,
+      downloadable: false,
+      subtitles: [
+        for (final (i, t) in d.subtitles.indexed)
+          if (t['path'] != null && File(t['path']!).existsSync())
+            sub.subtitleTrack('download-$i', 'Downloaded', t['lang'] ?? 'en', Uri.file(t['path']!).toString(), format: t['path']!.split('.').last),
+      ],
+      lookup: d.subtitleLookup,
+      poster: d.poster,
+      onProgress: (p, dur) => Downloads.instance.remember(d, p, dur),
+    ),
+  );
+}
 
 /// Title details: dimmed backdrop, info up top (a big centred poster on phones), then tabs for
 /// seasons, cast, trailers, more like this and details. Renders instantly from the [Media] we already have.
@@ -900,7 +971,7 @@ class _Actions extends StatelessWidget {
               icon: Icons.play_arrow_rounded,
               label: '${resume ? 'Resume' : 'Play'}$which',
               primary: true,
-              onTap: () {
+              onTap: () async {
                 // a collection: its first film not watched to the end
                 if (films.isNotEmpty) {
                   openPlayer(context, films.where((p) => !(WatchProgress.find(p)?.finished ?? false)).firstOrNull ?? films.first);
@@ -910,10 +981,14 @@ class _Actions extends StatelessWidget {
                 // specials; an addon's run with no seasons is season 0).
                 final first = details?.seasons.where((s) => s.number > 0 && s.episodes > 0).firstOrNull ??
                     (media.isAddon ? details?.seasons.where((s) => s.episodes > 0).firstOrNull : null);
+                if (!media.isTv) {
+                  await _playMovie(context, media, details?.runtime);
+                  return;
+                }
                 openPlayer(
                   context,
                   media,
-                  episode: media.isTv ? at ?? PlayerEpisode(season: first?.number ?? 1, number: 1) : null,
+                  episode: at ?? PlayerEpisode(season: first?.number ?? 1, number: 1),
                   runtime: details?.runtime,
                 );
               },
@@ -921,6 +996,18 @@ class _Actions extends StatelessWidget {
           },
         ),
         _SaveButton(media: media),
+        if (!media.isTv && !AppSettings.hideCopyAndDownload.value)
+          _Pill(
+            icon: Icons.download_rounded,
+            label: 'Download',
+            onTap: () async {
+              showToast(context, const Text('Finding streams…', style: TextStyle(fontSize: 13)), icon: Icons.download_rounded);
+              final r = await queueMovieDownload(media);
+              if (!context.mounted) return;
+              final msg = r.queued > 0 ? 'Added to Downloads: ${media.title}' : r.skipped > 0 ? 'Already in Downloads' : 'Had no direct source';
+              showToast(context, Text(msg, style: const TextStyle(fontSize: 13)), icon: r.queued > 0 ? Icons.download_rounded : Icons.error_outline_rounded);
+            },
+          ),
         // a show's episodes are marked in its episode list (or all at once here), a collection's
         // films on their own pages
         if (!media.isTv && (details?.parts.isEmpty ?? true)) WatchedButton(media: media, runtime: details?.runtime),
