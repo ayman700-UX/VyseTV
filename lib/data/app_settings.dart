@@ -183,6 +183,10 @@ class AppSettings {
   /// they're in it (a dubbed server, a link in that language) are tried first.
   static final audioServers = Setting<bool>('play.audioServers', true);
 
+  /// Playing an episode that's downloaded on this device asks whether to use the local file
+  /// or find a stream again. Off plays the downloaded file straight away.
+  static final askWhenDownloaded = Setting<bool>('play.askWhenDownloaded', true);
+
   /// Settings > Playback > Downloads: the folder new downloads go in on this device ('' the
   /// usual one: Downloads/VyseTV on a computer, the app's own on a phone or TV). On Android a
   /// USB drive's or memory card's folder for VyseTV.
@@ -406,7 +410,7 @@ class AppSettings {
         usenetAllowPrivate, usenetSearchUserAgent, usenetDownloadUserAgent, usenetFallback, usenetFallbackMax, usenetHoleFilling, usenetMaxMissing,
         usenetMaxConsecutiveMissing, usenetPrefetch, usenetCacheNzb, usenetFastMkv, usenetFastNzb, usenetPrewarm, usenetProfile, usenetReadAhead, usenetMaxConnections,
         dns, dnsUrl, discord, discordTitles, gamepad, usageCount,
-        preferredQuality, autoNextSeconds, audioLanguage, audioServers, downloadFolder, smoothMotion, videoBrightness, contentWarning, lastSources,
+        preferredQuality, autoNextSeconds, audioLanguage, audioServers, askWhenDownloaded, downloadFolder, smoothMotion, videoBrightness, contentWarning, lastSources,
       ];
 
   static Future<void> initialize() async {

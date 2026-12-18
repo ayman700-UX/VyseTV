@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:cached_network_image/cached_network_image.dart';
@@ -11,10 +12,15 @@ import '../../core/theme.dart';
 import '../../data/app_settings.dart';
 import '../../data/catalog/meta_addons.dart';
 import '../../data/catalog/tmdb.dart';
+import '../../data/downloads/downloads.dart';
 import '../../data/downloads/episode_batch.dart';
+import '../../data/playback/outside_play.dart';
+import '../../data/playback/stream_proxy.dart';
 import '../../data/playback/watch_progress.dart';
+import '../../data/subtitles/subtitles.dart' as sub;
 import '../../dpad/dpad_traversal.dart' show Dpad, DpadRail;
 import '../player/player_page.dart';
+import '../search/open_link.dart';
 import '../../widgets/common.dart';
 import '../../widgets/section_chrome.dart' show NetImage;
 import '../../widgets/watched_marks.dart';
@@ -640,11 +646,68 @@ class _Preview extends StatelessWidget {
             focusNode: playNode,
             label: e.upcoming ? 'Try E${e.number}' : 'Play E${e.number}',
             enabled: true,
-            onTap: () => openPlayer(
-              context,
-              show,
-              episode: PlayerEpisode(season: s.number, number: e.number, name: e.name, runtime: e.runtime),
-            ),
+            onTap: () async {
+              Downloads.instance.initialize();
+              final code = 'S${s.number.toString().padLeft(2, '0')}E${e.number.toString().padLeft(2, '0')}';
+              final match = Downloads.instance.items.where((d) => d.title == show.title && d.state == DownloadState.done && (d.detail == code || d.detail.startsWith('$code · '))).toList();
+              final d = match.isEmpty ? null : match.first;
+              final exists = d != null && (d.isFolder ? await File('${d.path}${Platform.pathSeparator}index.m3u8').exists() : await File(d.path).exists());
+              if (d == null || !exists) {
+                await openPlayer(context, show, episode: PlayerEpisode(season: s.number, number: e.number, name: e.name, runtime: e.runtime));
+                return;
+              }
+              if (AppSettings.askWhenDownloaded.value) {
+                final choice = await showDialog<String>(
+                  context: context,
+                  builder: (ctx) => AlertDialog(
+                    backgroundColor: VyseColors.surface,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                    title: const Text('Episode downloaded', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+                    content: SizedBox(
+                      width: 380,
+                      child: Text('This episode is saved on this device. Play the local file, or look for a stream again?', style: TextStyle(color: VyseColors.textDim, height: 1.5)),
+                    ),
+                    actions: [
+                      TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+                      TextButton(onPressed: () => Navigator.pop(ctx, 'stream'), child: const Text('Play from stream')),
+                      FilledButton(
+                        style: FilledButton.styleFrom(backgroundColor: VyseColors.accent, foregroundColor: VyseColors.onAccent),
+                        onPressed: () => Navigator.pop(ctx, 'local'),
+                        child: const Text('Play local file', style: TextStyle(fontWeight: FontWeight.w800)),
+                      ),
+                    ],
+                  ),
+                );
+                if (!context.mounted) return;
+                if (choice == 'stream') {
+                  await openPlayer(context, show, episode: PlayerEpisode(season: s.number, number: e.number, name: e.name, runtime: e.runtime));
+                  return;
+                }
+                if (choice != 'local') return;
+              }
+              final url = d.isFolder ? '${await StreamProxy.instance.serveFolder(d.path)}/index.m3u8' : d.path;
+              final resume = d.positionMs > 5000 && (d.durationMs == 0 || d.positionMs < d.durationMs * .95) ? Duration(milliseconds: d.positionMs) : null;
+              await playDirect(
+                context,
+                DirectPlayback(
+                  title: [d.title, if (d.detail.isNotEmpty) d.detail.split(' · ').first].join(' · '),
+                  url: url,
+                  hls: d.isFolder,
+                  label: 'Downloaded',
+                  note: 'On this device',
+                  resumeAt: resume,
+                  downloadable: false,
+                  subtitles: [
+                    for (final (i, t) in d.subtitles.indexed)
+                      if (t['path'] != null && File(t['path']!).existsSync())
+                        sub.subtitleTrack('download-$i', 'Downloaded', t['lang'] ?? 'en', Uri.file(t['path']!).toString(), format: t['path']!.split('.').last),
+                  ],
+                  lookup: d.subtitleLookup,
+                  poster: d.poster,
+                  onProgress: (p, dur) => Downloads.instance.remember(d, p, dur),
+                ),
+              );
+            },
           ),
         ] else if (onPlay != null) ...[
           const SizedBox(height: 18),

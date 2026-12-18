@@ -2600,6 +2600,11 @@ class _DownloadsSectionState extends State<_DownloadsSection> {
     return _Section(
       title: 'Downloads',
       children: [
+        _Row(
+          title: 'Ask when downloaded',
+          subtitle: 'When a downloaded episode is played, ask for the local file or a new stream',
+          trailing: _Toggle(AppSettings.askWhenDownloaded),
+        ),
         if (DownloadFolder.picks)
           _Row(
             title: 'Folder',

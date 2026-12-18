@@ -37,6 +37,10 @@ class DownloadsPage extends StatefulWidget {
 class _DownloadsPageState extends State<DownloadsPage> {
   final _scroll = ScrollController();
 
+  String? _title;
+  var _type = -1;
+  var _status = -1;
+
   @override
   void initState() {
     super.initState();
@@ -161,6 +165,49 @@ class _DownloadsPageState extends State<DownloadsPage> {
     }
   }
 
+  Future<void> _removeShown(List<DownloadItem> targets) async {
+    if (targets.isEmpty) return;
+    final titles = targets.map((d) => d.title).toSet().toList()..sort();
+    final scope = titles.length == 1 ? titles.first : '${titles.length} titles';
+    final ok = await showDialog<bool>(
+      context: context,
+      useRootNavigator: true,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: VyseColors.surface,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Text('Delete these downloads?', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+        content: SizedBox(
+          width: 380,
+          child: Text('The ${targets.length} download${targets.length == 1 ? '' : 's'} of $scope in Downloads ${targets.length == 1 ? 'is' : 'are'} deleted from this device.', style: TextStyle(color: VyseColors.textDim, height: 1.45)),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Keep them')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: const Color(0xFFFF4D4F), foregroundColor: Colors.white),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Delete', style: TextStyle(fontWeight: FontWeight.w800)),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    for (final d in targets) {
+      await Downloads.instance.remove(d);
+    }
+    if (!mounted) return;
+    if (_title != null && !Downloads.instance.items.any((d) => d.title == _title)) {
+      setState(() => _title = null);
+    }
+  }
+
+  void _resumeShown(List<DownloadItem> targets) {
+    for (final d in targets) {
+      if (d.state == DownloadState.paused || d.state == DownloadState.failed) {
+        Downloads.instance.resume(d);
+      }
+    }
+  }
+
   Future<void> _remove(DownloadItem d) async {
     final done = d.state == DownloadState.done;
     final ok = await showDialog<bool>(
@@ -190,6 +237,165 @@ class _DownloadsPageState extends State<DownloadsPage> {
     if (ok == true) await Downloads.instance.remove(d);
   }
 
+  bool _isEpisode(DownloadItem d) =>
+      d.kind != DownloadKind.manga && d.kind != DownloadKind.music && RegExp(r'^S\d{2}E\d{2}').hasMatch(d.detail);
+
+  bool _matchType(DownloadItem d) {
+    if (_type == 0) return _isEpisode(d);
+    if (_type == 1) return d.kind != DownloadKind.manga && d.kind != DownloadKind.music && !_isEpisode(d);
+    if (_type == 2) return d.kind == DownloadKind.manga;
+    if (_type == 3) return d.kind == DownloadKind.music;
+    return true;
+  }
+
+  bool _matchStatus(DownloadItem d) {
+    if (_status == 0) return d.state == DownloadState.done;
+    if (_status == 1) return d.state == DownloadState.running || d.state == DownloadState.queued;
+    if (_status == 2) return d.state == DownloadState.paused || d.state == DownloadState.failed;
+    return true;
+  }
+
+  List<DownloadItem> _shown() =>
+      Downloads.instance.items.where((d) => (_title == null || d.title == _title) && _matchType(d) && _matchStatus(d)).toList();
+
+  Future<void> _openFilters(List<DownloadItem> every, List<String> titles) async {
+    await showGeneralDialog(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'Filters',
+      barrierColor: Colors.black.withValues(alpha: .45),
+      transitionDuration: const Duration(milliseconds: 340),
+      transitionBuilder: (_, a, _, child) => SlideTransition(
+        position: Tween(begin: const Offset(1, 0), end: Offset.zero).animate(CurvedAnimation(parent: a, curve: Curves.easeOutCubic)),
+        child: child,
+      ),
+      pageBuilder: (panel, _, _) => Align(
+        alignment: Alignment.centerRight,
+        child: Material(
+          color: VyseColors.surface,
+          child: Container(
+            width: 400,
+            decoration: BoxDecoration(border: Border(left: BorderSide(color: VyseColors.stroke))),
+            child: StatefulBuilder(
+              builder: (context, setPanel) {
+                final count = (_title != null ? 1 : 0) + (_type != -1 ? 1 : 0) + (_status != -1 ? 1 : 0);
+                final n = _shown().length;
+                return Column(
+                  children: [
+                    Padding(
+                      padding: EdgeInsets.fromLTRB(24, Layout.topChrome(panel) + 8, 12, 4),
+                      child: Row(
+                        children: [
+                          Icon(Icons.tune_rounded, size: 20, color: VyseColors.accent),
+                          const SizedBox(width: 10),
+                          const Expanded(child: Text('Filters', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800))),
+                          if (count > 0)
+                            TextButton(
+                              onPressed: () => setState(() {
+                                _title = null;
+                                _type = -1;
+                                _status = -1;
+                                setPanel(() {});
+                              }),
+                              child: const Text('Clear all'),
+                            ),
+                          IconButton(icon: Icon(Icons.close_rounded, color: VyseColors.textDim), onPressed: () => Navigator.pop(panel)),
+                        ],
+                      ),
+                    ),
+                    Expanded(
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const _DlLabel('Type'),
+                            _DlSegmented(
+                              options: const ['All', 'Episodes', 'Movies', 'Manga', 'Music'],
+                              index: _type + 1,
+                              onChanged: (i) => setState(() {
+                                _type = i - 1;
+                                setPanel(() {});
+                              }),
+                            ),
+                            const _DlLabel('Status'),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: [
+                                for (final (i, s) in const ['All', 'Ready', 'Downloading', 'Stopped'].indexed)
+                                  _DlChip(
+                                    label: s,
+                                    selected: _status == i - 1,
+                                    onTap: () => setState(() {
+                                      _status = _status == i - 1 ? -1 : i - 1;
+                                      setPanel(() {});
+                                    }),
+                                  ),
+                              ],
+                            ),
+                            const _DlLabel('Title'),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: [
+                                _DlChip(
+                                  label: 'All',
+                                  count: every.length,
+                                  selected: _title == null,
+                                  onTap: () => setState(() {
+                                    _title = null;
+                                    setPanel(() {});
+                                  }),
+                                ),
+                                for (final t in titles)
+                                  _DlChip(
+                                    label: t,
+                                    count: every.where((d) => d.title == t).length,
+                                    selected: _title == t,
+                                    onTap: () => setState(() {
+                                      _title = _title == t ? null : t;
+                                      setPanel(() {});
+                                    }),
+                                  ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(24, 8, 24, 20),
+                      child: Pressable(
+                        onTap: () => Navigator.pop(panel),
+                        builder: (context, hovered, pressed) => AnimatedScale(
+                          scale: pressed ? .97 : 1,
+                          duration: const Duration(milliseconds: 120),
+                          child: Container(
+                            height: 46,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: hovered ? Colors.white : const Color(0xFFF1F1F5),
+                              borderRadius: BorderRadius.circular(23),
+                            ),
+                            child: Text(
+                              'Show $n item${n == 1 ? '' : 's'}',
+                              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Colors.black),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final phone = Layout.isPhone(context);
@@ -203,7 +409,9 @@ class _DownloadsPageState extends State<DownloadsPage> {
       child: ListenableBuilder(
         listenable: Downloads.instance,
         builder: (context, _) {
-          final all = Downloads.instance.items;
+          final every = Downloads.instance.items;
+          final titles = every.map((d) => d.title).toSet().toList()..sort();
+          final all = _shown();
           final coming = all.where((d) => d.state == DownloadState.running || d.state == DownloadState.queued).length;
           final done = all.where((d) => d.state == DownloadState.done).length;
           // a manga series is one card, where its newest chapter would be
@@ -251,13 +459,37 @@ class _DownloadsPageState extends State<DownloadsPage> {
                                 ],
                               ),
                             ),
-                            if (desktop)
+                            _DlFiltersButton(
+                              count: (_title != null ? 1 : 0) + (_type != -1 ? 1 : 0) + (_status != -1 ? 1 : 0),
+                              onTap: () => _openFilters(every, titles),
+                            ),
+                            if (all.any((d) => d.state == DownloadState.paused || d.state == DownloadState.failed)) ...[
+                              const SizedBox(width: 8),
+                              _Action(
+                                icon: Icons.play_arrow_rounded,
+                                label: phone ? null : 'Resume shown',
+                                tooltip: 'Go back to downloading everything shown below',
+                                onTap: () async => _resumeShown(all),
+                              ),
+                            ],
+                            if (all.isNotEmpty) ...[
+                              const SizedBox(width: 8),
+                              _Action(
+                                icon: Icons.delete_sweep_rounded,
+                                label: phone ? null : 'Delete shown',
+                                tooltip: 'Delete everything shown below',
+                                onTap: () async => _removeShown(all),
+                              ),
+                            ],
+                            if (desktop) ...[
+                              const SizedBox(width: 8),
                               _Action(
                                 icon: Icons.folder_open_rounded,
                                 label: phone ? null : 'Open folder',
                                 tooltip: 'Open the downloads folder',
                                 onTap: () async => _reveal((await Downloads.instance.root()).path, folder: true),
                               ),
+                            ],
                           ],
                         ),
                       ),
@@ -700,4 +932,165 @@ class _MangaSavedPageState extends State<_MangaSavedPage> {
       ),
     );
   }
+}
+
+class _DlLabel extends StatelessWidget {
+  const _DlLabel(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 22, bottom: 10),
+    child: Text(text, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: VyseColors.textDim)),
+  );
+}
+
+class _DlChip extends StatelessWidget {
+  const _DlChip({required this.label, this.count, required this.selected, required this.onTap});
+
+  final String label;
+  final int? count;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Pressable(
+    onTap: onTap,
+    builder: (context, hovered, pressed) => AnimatedScale(
+      scale: pressed ? .93 : 1,
+      duration: const Duration(milliseconds: 120),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        curve: Curves.easeOutCubic,
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(8),
+          color: selected ? Colors.white : VyseColors.ink.withValues(alpha: hovered ? .12 : .05),
+          border: Border.all(color: selected ? Colors.white : VyseColors.ink.withValues(alpha: .06)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: selected ? Colors.black : hovered ? VyseColors.text : VyseColors.textDim)),
+            if (count != null) ...[
+              const SizedBox(width: 6),
+              Text('$count', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: selected ? VyseColors.accent : VyseColors.textFaint)),
+            ],
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+class _DlSegmented extends StatelessWidget {
+  const _DlSegmented({required this.options, required this.index, required this.onChanged});
+
+  final List<String> options;
+  final int index;
+  final ValueChanged<int> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 36,
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: VyseColors.ink.withValues(alpha: .05),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: VyseColors.ink.withValues(alpha: .05)),
+      ),
+      child: LayoutBuilder(
+        builder: (context, c) {
+          final w = c.maxWidth / options.length;
+          return Stack(
+            children: [
+              AnimatedPositioned(
+                duration: const Duration(milliseconds: 320),
+                curve: Curves.easeOutBack,
+                left: index * w,
+                top: 0,
+                bottom: 0,
+                width: w,
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: VyseColors.ink.withValues(alpha: .14),
+                    borderRadius: BorderRadius.circular(7),
+                    boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: .25), blurRadius: 8, offset: const Offset(0, 2))],
+                  ),
+                ),
+              ),
+              Row(
+                children: [
+                  for (var i = 0; i < options.length; i++)
+                    SizedBox(
+                      width: w,
+                      child: Pressable(
+                        onTap: () => onChanged(i),
+                        builder: (context, hovered, _) => Center(
+                          child: AnimatedDefaultTextStyle(
+                            duration: const Duration(milliseconds: 200),
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                              color: i == index ? VyseColors.text : hovered ? VyseColors.text : VyseColors.textFaint,
+                            ),
+                            child: Text(options[i]),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _DlFiltersButton extends StatelessWidget {
+  const _DlFiltersButton({required this.count, required this.onTap});
+
+  final int count;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Pressable(
+    onTap: onTap,
+    builder: (context, hovered, pressed) => AnimatedScale(
+      scale: pressed ? .94 : 1,
+      duration: const Duration(milliseconds: 120),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(20),
+          color: VyseColors.ink.withValues(alpha: hovered ? .14 : .07),
+          border: Border.all(color: VyseColors.stroke),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.tune_rounded, size: 16),
+            const SizedBox(width: 6),
+            const Text('Filters', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+            AnimatedSize(
+              duration: const Duration(milliseconds: 220),
+              child: count == 0
+                  ? const SizedBox.shrink()
+                  : Container(
+                      margin: const EdgeInsets.only(left: 6),
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                      decoration: BoxDecoration(color: VyseColors.accent, borderRadius: BorderRadius.circular(10)),
+                      child: Text('$count', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: VyseColors.onAccent)),
+                    ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
 }
