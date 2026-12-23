@@ -95,10 +95,10 @@ class AppSettings {
   static final glassColour = Setting<String>('look.glass.colour', '');
   static final glassColourAmount = Setting<int>('look.glass.colourAmount', 30);
 
-  /// How finely this device draws it: 'auto', 'painted', 'standard', 'high' or 'ultra'; and
+  /// How finely this device draws it: 'auto', 'painted', 'standard', 'high' or 'ultra' (as it comes); and
   /// whether it goes on when frames are late. The device's own: a strong phone's choice is not a
   /// weak one's.
-  static final glassQuality = Setting<String>('device.glass.quality', 'auto');
+  static final glassQuality = Setting<String>('device.glass.quality', 'ultra');
   static final glassKeep = Setting<bool>('device.glass.keep', false);
 
   /// What the glass looks like and how it moves, wherever it is drawn.

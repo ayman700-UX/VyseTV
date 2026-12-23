@@ -103,6 +103,13 @@ void main() {
       LiquidPace.debugReset();
     });
 
+    test('turned on, it comes at its finest: Ultra, on a phone too', () {
+      expect(AppSettings.glassQuality.value, 'ultra');
+      expect(Liquid.paintedOnly, isFalse);
+      expect(Liquid.fine, isTrue);
+      expect(LiquidLens.looks, 16);
+    });
+
     test('how it looks follows the person; how hard it works stays with the device', () {
       expect(AppSettings.synced.toSet().containsAll(AppSettings.glassLook), isTrue);
       expect(AppSettings.glassLook.every((s) => Profiles.mine(s.key)), isTrue);

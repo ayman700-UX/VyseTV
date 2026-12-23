@@ -23,7 +23,7 @@ abstract final class Liquid {
   /// Whether this device has the choice at all.
   static bool get offered => !PlatformDetector.isTV();
 
-  /// Painted glass instead of live: only the weakest devices (2 GB of memory or less). Every other
+  /// Painted glass instead of live. On Automatic: only the weakest devices (2 GB of memory or less). Every other
   /// phone gets the lens, one small shader (widgets/liquid_lens.dart), and paint only if it turns
   /// out not to keep up.
   /// Chosen in Settings, whatever is chosen holds.

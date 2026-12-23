@@ -150,7 +150,7 @@ class _GlassDials extends StatelessWidget {
                   'painted' => 'Painted: no blur or bending. The lightest there is',
                   'standard' => 'Standard: live glass, even on a device VyseTV would have painted it on',
                   'high' => 'High: smoother blur and edges, for a strong device',
-                  'ultra' => 'Ultra: the finest it can be drawn. Only for powerful devices',
+                  'ultra' => 'Ultra: the finest it can be drawn. Pick a lighter one if this device stutters',
                   _ => 'Automatic: live glass, or painted where the device is not up to it',
                 },
                 below: SingleChildScrollView(
