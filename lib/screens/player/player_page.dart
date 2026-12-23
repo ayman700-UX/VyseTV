@@ -7735,14 +7735,17 @@ class _PhonePlay extends StatelessWidget {
                           dimension: 46,
                           child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white, strokeCap: StrokeCap.round),
                         )
+                      : Liquid.on
+                      ? VideoGlass(
+                          key: const ValueKey('button'),
+                          child: SizedBox.square(dimension: size, child: Icon(paused ? Icons.play_arrow_rounded : Icons.pause_rounded, size: size * .62, color: Colors.white)),
+                        )
                       : Container(
                           key: const ValueKey('button'),
                           width: size,
                           height: size,
-                          decoration: Liquid.on
-                              ? const LiquidDecoration(color: Color(0x73131316), shape: BoxShape.circle)
-                              : BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(size * .42)),
-                          child: Icon(paused ? Icons.play_arrow_rounded : Icons.pause_rounded, size: size * .58, color: Liquid.on ? Colors.white : Colors.black),
+                          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(size * .42)),
+                          child: Icon(paused ? Icons.play_arrow_rounded : Icons.pause_rounded, size: size * .58, color: Colors.black),
                         ),
                 ),
               ),
@@ -7798,13 +7801,12 @@ class _IconBtn extends StatelessWidget {
     builder: (context, hovered, pressed) => Squish(
       scale: pressed ? .88 : (hovered ? 1.12 : 1),
       duration: const Duration(milliseconds: 130),
-      child: Container(
-        width: size + 20,
-        height: size + 20,
-        margin: Liquid.on ? const EdgeInsets.only(right: 6) : null,
-        decoration: Liquid.on ? BoxDecoration(shape: BoxShape.circle, color: hovered ? const Color(0x26FFFFFF) : const Color(0x00FFFFFF)) : null,
-        child: Icon(icon, size: size, color: hovered ? Colors.white : const Color(0xFFE8E9F0)),
-      ),
+      child: Liquid.on
+          ? Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: VideoGlass(lit: hovered, child: SizedBox.square(dimension: math.max(44, size + 16), child: Icon(icon, size: size, color: Colors.white))),
+            )
+          : SizedBox.square(dimension: size + 20, child: Icon(icon, size: size, color: hovered ? Colors.white : const Color(0xFFE8E9F0))),
     ),
   );
 }

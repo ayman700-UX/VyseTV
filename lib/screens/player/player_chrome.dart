@@ -871,22 +871,26 @@ class PlayKey extends StatelessWidget {
                 ),
               ),
             )
-          : Container(
-              width: size,
-              height: size,
-              decoration: Liquid.on
-                  ? LiquidDecoration(color: hovered ? const Color(0x47FFFFFF) : const Color(0x73131316), shape: BoxShape.circle)
+          : _key(
+              hovered,
+              Liquid.on
+                  ? null
                   : BoxDecoration(
                       color: Colors.white,
                       borderRadius: BorderRadius.circular(size * .37),
                     ),
-              child: AnimatedSwitcher(
+              AnimatedSwitcher(
                 duration: const Duration(milliseconds: 130),
                 child: Icon(paused ? Icons.play_arrow_rounded : Icons.pause_rounded, key: ValueKey(paused), size: size * .6, color: Liquid.on ? Colors.white : Colors.black),
               ),
             ),
     ),
   );
+
+  Widget _key(bool hovered, BoxDecoration? box, Widget icon) {
+    final key = Container(width: size, height: size, decoration: box, child: icon);
+    return box == null ? VideoGlass(lit: hovered, child: key) : key;
+  }
 }
 
 class _Skip extends StatelessWidget {

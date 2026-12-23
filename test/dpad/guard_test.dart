@@ -26,6 +26,8 @@ class Reviewed {
 const rawTaps = [
   Reviewed('lib/widgets/common.dart', 'child: GestureDetector(', 3,
       'Pressable itself (the mechanism), and the two toasts: a toast comes and goes by itself and is never a focus stop (plan 3.5).'),
+  Reviewed('lib/widgets/liquid.dart', 'child: GestureDetector(', 1,
+      'Liquid Glass\'s switch: its knob is held and dragged. A Pressable round it is the focus stop and answers OK.'),
   Reviewed('lib/widgets/liquid_notice.dart', 'child: GestureDetector(', 1,
       'Liquid Glass\'s notice, as the two toasts: it comes and goes by itself and is never a focus stop.'),
   Reviewed('lib/widgets/section_chrome.dart', 'child: GestureDetector(', 1,

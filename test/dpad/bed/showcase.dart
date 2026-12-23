@@ -38,6 +38,22 @@ const _only = String.fromEnvironment('ONLY');
 /// `--dart-define=GLASS=true`: the same pages in Liquid Glass, in a folder of their own.
 const _glass = bool.fromEnvironment('GLASS');
 
+const _tunes = <String, Map<String, Object>>{
+  'clear': {'blur': 50, 'panelBlur': 75, 'tint': 80, 'light': 120},
+  'frosted': {'blur': 260, 'panelBlur': 160, 'bend': 40, 'split': 0, 'tint': 115},
+  'liquid': {'blur': 50, 'panelBlur': 45, 'bend': 75, 'edge': 230, 'split': 240, 'tint': 70, 'zoom': 200, 'light': 130},
+  'pink': {'colour': 'FF6FA8', 'colourAmount': 60, 'angle': 90},
+  'zero': {'blur': 0, 'panelBlur': 0, 'bend': 0, 'edge': 20, 'split': 0, 'zoom': 0, 'light': 0, 'round': 0, 'tint': 0, 'bright': 50, 'rich': 0},
+  'most': {'blur': 300, 'panelBlur': 300, 'bend': 250, 'edge': 300, 'split': 400, 'zoom': 600, 'light': 250, 'round': 500, 'tint': 180, 'bright': 160, 'rich': 200},
+};
+
+Future<void> _tuned(Map<String, Object> to) async {
+  for (final s in AppSettings.glassLook) {
+    s.value = to[s.key.split('.').last] ?? s.fallback;
+    addTearDown(() => s.value = s.fallback);
+  }
+}
+
 /// Three moments of a notice coming, then two of them, over the page that is up.
 Future<void> _notice(WidgetTester t, {required bool two}) async {
   final page = t.element(find.byType(HomePage).first);
@@ -345,6 +361,27 @@ final showcase = <String, Future<void> Function(WidgetTester t)>{
   }),
   'settings': (t) => eight.openSettings(t, 'Appearance'),
   'settings_look': (t) => eight.openSettings(t, 'Appearance', part: 'Look'),
+  'glass_settings': (t) => eight.openSettings(t, 'Appearance', part: 'Liquid Glass'),
+  'glass_settings_down': (t) async {
+    await eight.openSettings(t, 'Appearance', part: 'Liquid Glass');
+    await _tuned(const {});
+    await t.scrollUntilVisible(find.text('Bending'), 200, scrollable: find.ancestor(of: find.text('Blur'), matching: find.byType(Scrollable)).last);
+    await Bed.settle(t, rounds: 3);
+  },
+  // Home and a menu with the glass's settings at their ends
+  for (final MapEntry(:key, :value) in _tunes.entries) ...{
+    'tuned_${key}_home': (t) async {
+      await _tuned(value);
+      await Bed.pumpShell(t);
+      await _scrollHome(t, OnScreens.current.size.height * .78);
+    },
+    'tuned_${key}_menu': (t) async {
+      await _tuned(value);
+      await _discoverBar(t);
+      await t.tap(find.text('Genre').first);
+      await Bed.settle(t, rounds: 4);
+    },
+  },
   'settings_subtitles': (t) => eight.openSettings(t, 'Subtitles'),
   'sources': (t) async {
     await Bed.pumpShell(t);

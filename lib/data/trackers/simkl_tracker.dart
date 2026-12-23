@@ -348,12 +348,12 @@ class SimklTracker {
   /// since [cursor] (Simkl's activity time from the last look; null: the last 30 days), with
   /// the new cursor. One call when nothing changed, two when something did. A title completed
   /// in one go there (no episode of it recorded on its own) comes with all its episodes.
-  static Future<({String? cursor, List<RemoteTitle> watched})> watchedSince(String? cursor) async {
+  static Future<({String? cursor, List<RemoteTitle> watched})> watchedSince(String? cursor, {String? from}) async {
     final now = await _activity();
     final watched = <RemoteTitle>[];
     if (now == null || now == cursor) return (cursor: now ?? cursor, watched: watched);
-    final from = cursor ?? DateTime.now().toUtc().subtract(const Duration(days: 30)).toIso8601String();
-    final j = await _allItems('/sync/all-items', {'date_from': from});
+    final since = cursor ?? from ?? DateTime.now().toUtc().subtract(const Duration(days: 30)).toIso8601String();
+    final j = await _allItems('/sync/all-items', {'date_from': since});
     for (final type in const ['movies', 'shows', 'anime']) {
       for (final i in _items(j, type)) {
         final t = entry(type, i);

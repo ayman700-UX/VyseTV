@@ -360,7 +360,7 @@ class StageDock extends StatelessWidget {
       if (Liquid.on) {
         return SizedBox(
           height: 52,
-          child: Row(children: [?volume?.call(c.maxWidth >= 560), const Spacer(), StageKeys(tools: tools, onMore: onMore)]),
+          child: Row(children: [if (volume != null) VideoGlass(padding: EdgeInsets.fromLTRB(5, 5, c.maxWidth >= 560 ? 14 : 5, 5), child: volume!(c.maxWidth >= 560)), const Spacer(), StageKeys(tools: tools, onMore: onMore)]),
         );
       }
       final key = slider ? 46.0 : 38.0;
@@ -442,9 +442,12 @@ class StageKeys extends StatelessWidget {
   Widget build(BuildContext context) {
     final shown = [for (final t in tools) if (t.main) t], rest = [for (final t in tools) if (!t.main) t];
     final open = shown.indexWhere((t) => t.open);
-    return LiquidTrack(
+    return VideoGlass(
+     padding: const EdgeInsets.all(2),
+     child: LiquidTrack(
       selected: open >= 0 ? open : (rest.any((t) => t.open) ? 'more' : null),
       onDark: true,
+      overVideo: true,
       color: const Color(0x33FFFFFF),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -461,6 +464,7 @@ class StageKeys extends StatelessWidget {
             if (t.wordless) _key(t),
         ],
       ),
+     ),
     );
   }
 
@@ -570,7 +574,10 @@ class _MenuKey extends StatelessWidget {
 
 /// An icon on its own.
 class StageKey extends StatelessWidget {
-  const StageKey({super.key, required this.icon, required this.tooltip, required this.onTap, this.size = 24, this.on = false, this.width = 46});
+  const StageKey({super.key, required this.icon, required this.tooltip, required this.onTap, this.size = 24, this.on = false, this.width = 46, this.glass = false});
+
+  /// Liquid Glass: a round key of its own, not one of a row on one pill.
+  final bool glass;
   final IconData icon;
   final String tooltip;
   final VoidCallback onTap;
@@ -585,12 +592,14 @@ class StageKey extends StatelessWidget {
     builder: (context, hovered, pressed) => Squish(
       scale: pressed ? .9 : 1,
       duration: Look.quick,
-      child: AnimatedContainer(
+      child: _onGlass(
+       hovered,
+       AnimatedContainer(
         duration: Look.quick,
         width: width,
         height: Liquid.on ? width : math.max(46, size * 1.35),
         decoration: Liquid.on
-            ? Look.box(borderRadius: BorderRadius.circular(99), color: hovered ? const Color(0x26FFFFFF) : const Color(0x00FFFFFF))
+            ? Look.box(borderRadius: BorderRadius.circular(99), color: hovered && !glass ? const Color(0x26FFFFFF) : const Color(0x00FFFFFF))
             : Look.box(borderRadius: BorderRadius.circular(math.max(16, size * .45)), color: Colors.white.withValues(alpha: hovered ? .15 : 0)),
         child: Stack(
           alignment: Alignment.center,
@@ -599,9 +608,12 @@ class StageKey extends StatelessWidget {
             Positioned(bottom: 4, child: Visor(on: on, length: 14)),
           ],
         ),
+       ),
       ),
     ),
   );
+
+  Widget _onGlass(bool hovered, Widget key) => glass && Liquid.on ? VideoGlass(lit: hovered, child: key) : key;
 }
 
 /// The transport, in the middle of the picture where the eye and the thumbs are: the skips beside a big Play, the
@@ -636,11 +648,11 @@ class StageTransport extends StatelessWidget {
                 onPrevious == null ? SizedBox(width: side) : StageKey(icon: Icons.skip_previous_rounded, tooltip: scale > 1 ? 'Previous episode (P)' : 'Previous episode', onTap: onPrevious!, size: jump, width: side),
                 SizedBox(width: gap),
               ],
-              StageKey(icon: back, tooltip: 'Back ${seekSeconds}s', onTap: onBack, size: skip, width: side),
+              StageKey(icon: back, tooltip: 'Back ${seekSeconds}s', onTap: onBack, size: Liquid.on ? skip * .86 : skip, width: Liquid.on ? side * 1.12 : side, glass: true),
               SizedBox(width: gap),
               play,
               SizedBox(width: gap),
-              StageKey(icon: fwd, tooltip: 'Forward ${seekSeconds}s', onTap: onForward, size: skip, width: side),
+              StageKey(icon: fwd, tooltip: 'Forward ${seekSeconds}s', onTap: onForward, size: Liquid.on ? skip * .86 : skip, width: Liquid.on ? side * 1.12 : side, glass: true),
               if (episodes) ...[
                 SizedBox(width: gap),
                 onNext == null ? SizedBox(width: side) : StageKey(icon: Icons.skip_next_rounded, tooltip: scale > 1 ? 'Next episode (N)' : 'Next episode', onTap: onNext!, size: jump, width: side),

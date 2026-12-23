@@ -6,3 +6,7 @@
 
 /// WeTrakr: the client id of the app you were given on WeTrakr's Discord (see TrackerKeys).
 const wetrakrClientId = '';
+
+/// Reddit: the client id of VyseTV's own "installed app" (reddit.com/prefs/apps), for the
+/// Reddit IPTV catalog. Empty: that catalog finds nothing.
+const redditClientId = '';

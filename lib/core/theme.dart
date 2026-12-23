@@ -323,7 +323,7 @@ ThemeData _classicTheme(ColorScheme s) {
     tooltipTheme: TooltipThemeData(
       waitDuration: tooltipWait(),
       decoration: Liquid.on
-          ? LiquidDecoration(color: Liquid.tint(alpha: .9), borderRadius: BorderRadius.circular(16))
+          ? LiquidDecoration(color: Liquid.paint(day: s.brightness == Brightness.light), borderRadius: BorderRadius.circular(16))
           : BoxDecoration(
               color: s.surfaceContainerHigh,
               borderRadius: BorderRadius.circular(12),

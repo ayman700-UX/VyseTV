@@ -80,7 +80,7 @@ LG_PLUGINS = {
 #                       model is asked of LG's embedder directly
 
 # The app's own packages that have a webOS part.
-OWN_PACKAGES = ["vyse_webos", "torrserver_flutter", "vyse_usenet", "vyse_whisper", "mobile_scanner_stub", "liquid_glass_stub"]
+OWN_PACKAGES = ["vyse_webos", "torrserver_flutter", "vyse_usenet", "vyse_whisper", "mobile_scanner_stub"]
 
 # Of the torrent engine's archives only the TV's is needed (the others are 270 MB).
 ENGINE_ARCHIVE = "torrserver-linux-arm7.tar.gz"
@@ -111,9 +111,6 @@ def webos_pubspec(text: str) -> str:
         "  # Non-camera TV target: swap mobile_scanner for a no-op Dart stub.",
         "  mobile_scanner:",
         "    path: packages/mobile_scanner_stub",
-        "  # The Liquid Glass look is not for TVs, and its package needs Flutter 3.41: a stand-in.",
-        "  liquid_glass_widgets:",
-        "    path: packages/liquid_glass_stub",
     ]
     text = re.sub(r"(?m)^dev_dependencies:\n", "\n".join(overrides) + "\n\ndev_dependencies:\n", text, count=1)
 

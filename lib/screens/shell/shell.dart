@@ -1128,7 +1128,7 @@ class _SideRailState extends State<SideRail> {
             right: 8,
             top: Layout.topChrome(context) + (isDesktopNative ? 0 : 8),
             bottom: 10,
-            child: LiquidPane(radius: 30, tint: _open ? .66 : .42, child: const SizedBox.expand()),
+            child: LiquidPane(radius: 30, tint: _open ? .5 : .12, child: const SizedBox.expand()),
           ),
           Positioned.fill(child: child),
         ]);
@@ -1570,6 +1570,21 @@ class _BottomBarState extends State<BottomBar> {
     }
   }
 
+  /// The finger has the glass bar's drop.
+  bool _held = false;
+
+  /// The glass bar gives a little while it does.
+  Widget _gives(Widget bar) => AnimatedScale(scale: _held ? 1.025 : 1, duration: const Duration(milliseconds: 260), curve: Curves.easeOutBack, child: bar);
+
+  void _hold(bool on) => setState(() => _held = on);
+
+  void _picked(Object? id) => switch (id) {
+    'profile' => widget.onProfile(),
+    'more' => _openMore(),
+    final String id => widget.onSelect(id),
+    _ => null,
+  };
+
   // ── with More: the first sections, and the rest in a sheet ──
 
   /// The sections in the bar itself; the rest are behind More.
@@ -1632,18 +1647,30 @@ class _BottomBarState extends State<BottomBar> {
 
   Widget _slidingBar(BuildContext context) {
     if (Liquid.on) {
-      return LiquidPane(
+      return _gives(LiquidPane(
         radius: 33,
-        tint: VyseColors.light ? .7 : .5,
+        tint: .06,
+        light: .4,
+        loose: true,
         child: SizedBox(
           height: 66,
-          child: SingleChildScrollView(
+          child: ClipPath(
+           // (cut off at the bar's round ends; over and under it there is room for the drop)
+           clipper: const _BarEnds(),
+           child: SingleChildScrollView(
+            clipBehavior: Clip.none,
             controller: _scroll,
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: 6),
             child: LiquidTrack(
               selected: widget.selected,
               inset: const EdgeInsets.symmetric(horizontal: 1, vertical: 5),
+              anywhere: false,
+              onPick: _picked,
+              onHeld: _hold,
+              lit: Row(children: [
+                for (final item in [...widget.items, _profileItem]) SizedBox(width: _itemW, height: 66, child: _SlideFace(item: item, lit: true)),
+              ]),
               child: Row(children: [
                 for (final item in widget.items)
                   SizedBox(
@@ -1654,12 +1681,13 @@ class _BottomBarState extends State<BottomBar> {
                       child: _SlideItem(item: item, active: widget.selected == item.id, onTap: () => widget.onSelect(item.id), focusNode: widget.focusNodeFor?.call(item.id)),
                     ),
                   ),
-                SizedBox(width: _itemW, height: 66, child: _SlideItem(item: _profileItem, active: false, onTap: widget.onProfile, focusNode: widget.focusNodeFor?.call('profile'))),
+                SizedBox(width: _itemW, height: 66, child: LiquidSpot(id: 'profile', child: _SlideItem(item: _profileItem, active: false, onTap: widget.onProfile, focusNode: widget.focusNodeFor?.call('profile')))),
               ]),
             ),
+           ),
           ),
         ),
-      );
+      ));
     }
     return Container(
       clipBehavior: Clip.antiAlias,
@@ -1696,24 +1724,31 @@ class _BottomBarState extends State<BottomBar> {
       Widget spot(String id, Widget child) => Expanded(child: LiquidSpot(id: id, child: child));
       return Padding(
         padding: EdgeInsets.fromLTRB(12, 14, 12, math.max(10, bottom)),
-        child: LiquidPane(
+        child: _gives(LiquidPane(
           radius: 33,
-          tint: VyseColors.light ? .7 : .5,
+          tint: .06,
+          light: .4,
+          loose: true,
           padding: const EdgeInsets.symmetric(horizontal: 6),
           child: SizedBox(
             height: 66,
             child: LiquidTrack(
               selected: moreOn ? 'more' : widget.selected,
               inset: const EdgeInsets.symmetric(horizontal: 1, vertical: 5),
+              onPick: _picked,
+              onHeld: _hold,
+              lit: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                for (final item in [...shown, if (more.isNotEmpty) _moreItem, _profileItem]) Expanded(child: _SlideFace(item: item, lit: true)),
+              ]),
               child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 for (final item in shown)
                   spot(item.id, _SlideItem(item: item, active: widget.selected == item.id, onTap: () => widget.onSelect(item.id), focusNode: widget.focusNodeFor?.call(item.id))),
                 if (more.isNotEmpty) spot('more', _SlideItem(item: _moreItem, active: moreOn, onTap: _openMore, focusNode: widget.focusNodeFor?.call('more'))),
-                Expanded(child: _SlideItem(item: _profileItem, active: false, onTap: widget.onProfile, focusNode: widget.focusNodeFor?.call('profile'))),
+                spot('profile', _SlideItem(item: _profileItem, active: false, onTap: widget.onProfile, focusNode: widget.focusNodeFor?.call('profile'))),
               ]),
             ),
           ),
-        ),
+        )),
       );
     }
     // Material 3's NavigationBar: 80 dp on surfaceContainer, the destinations sharing its width
@@ -1761,10 +1796,11 @@ class _SlideItem extends StatelessWidget {
         builder: (context, _, pressed) => Squish(
           scale: pressed ? .88 : 1,
           duration: const Duration(milliseconds: 120),
-          child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-            // (glass marks it with the drop it lies on)
-            if (!Liquid.on) ...[Visor(on: active, length: 18), const SizedBox(height: 6)],
-            _NavIcon(item: item, active: active, color: active ? VyseColors.text : (Liquid.on ? VyseColors.textDim : Color.lerp(VyseColors.textDim, VyseColors.textFaint, .5)!), size: 21),
+          // (glass marks it with the drop it lies on, and lights what is in the drop)
+          child: Liquid.on ? _lit(context) : Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+            Visor(on: active, length: 18),
+            const SizedBox(height: 6),
+            _NavIcon(item: item, active: active, color: active ? VyseColors.text : Color.lerp(VyseColors.textDim, VyseColors.textFaint, .5)!, size: 21),
             const SizedBox(height: 4),
             Text(item.label,
                 maxLines: 1,
@@ -1772,11 +1808,46 @@ class _SlideItem extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 10,
                   fontWeight: active ? FontWeight.w700 : FontWeight.w500,
-                  color: active ? VyseColors.text : (Liquid.on ? VyseColors.textDim : VyseColors.textFaint),
+                  color: active ? VyseColors.text : VyseColors.textFaint,
                 )),
           ]),
         ),
       );
+
+  Widget _lit(BuildContext context) {
+    final moving = LiquidTrack.moving(context);
+    if (!active || moving == null) return _SlideFace(item: item, lit: active);
+    return ValueListenableBuilder(valueListenable: moving, builder: (context, on, _) => _SlideFace(item: item, lit: !on));
+  }
+}
+
+/// How a section looks in the glass bar: its solid icon and its name, in the accent when [lit].
+class _SlideFace extends StatelessWidget {
+  const _SlideFace({required this.item, required this.lit});
+  final NavItem item;
+  final bool lit;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = lit ? VyseColors.accent : VyseColors.text;
+    return Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+      _NavIcon(item: item, active: true, color: color, size: 25),
+      const SizedBox(height: 2),
+      Text(item.label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: color)),
+    ]);
+  }
+}
+
+/// The sliding glass bar's round ends, with room over and under it.
+class _BarEnds extends CustomClipper<Path> {
+  const _BarEnds();
+  static const _room = 10.0;
+
+  @override
+  Path getClip(Size size) => Path()..addRRect(RRect.fromLTRBR(0, -_room, size.width, size.height + _room, Radius.circular(size.height / 2 + _room)));
+
+  @override
+  bool shouldReclip(_BarEnds oldClipper) => false;
 }
 
 class _BottomItem extends StatelessWidget {

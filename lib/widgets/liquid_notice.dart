@@ -9,6 +9,7 @@ import 'package:flutter/rendering.dart';
 import '../core/layout.dart';
 import '../core/liquid.dart';
 import '../core/theme.dart';
+import 'liquid_lens.dart';
 
 /// Liquid Glass's notices (what `showToast` shows while the look is on).
 ///
@@ -91,7 +92,7 @@ class _LiquidNotice extends StatefulWidget {
 }
 
 class _LiquidNoticeState extends State<_LiquidNotice> with TickerProviderStateMixin {
-  late final _in = AnimationController(vsync: this, duration: const Duration(milliseconds: 1050), reverseDuration: const Duration(milliseconds: 520));
+  late final _in = AnimationController(vsync: this, duration: Liquid.time(1050), reverseDuration: Liquid.time(520));
   late final _pull = AnimationController.unbounded(vsync: this, value: 0);
   Timer? _timer;
   bool _leaving = false, _over = false;
@@ -151,7 +152,6 @@ class _LiquidNoticeState extends State<_LiquidNotice> with TickerProviderStateMi
     final top = math.max(Layout.windowChrome(context), MediaQuery.viewPaddingOf(context).top) + (phone ? 6 : 14);
     final day = VyseColors.light && !n.overVideo;
     final ink = day ? VyseColors.text : VyseDark.text;
-    final flat = n.overVideo || Liquid.paintedOnly;
     final body = ConstrainedBox(
       constraints: BoxConstraints(maxWidth: phone ? 420 : 440, minHeight: _Drop.bead),
       child: Padding(
@@ -189,16 +189,18 @@ class _LiquidNoticeState extends State<_LiquidNotice> with TickerProviderStateMi
             Positioned.fill(
               child: ClipPath(
                 clipper: outline,
-                child: flat
-                    ? ColoredBox(color: Liquid.tint(dark: n.overVideo, alpha: .93))
-                    : BackdropFilter(
-                        filter: ui.ImageFilter.blur(sigmaX: 14, sigmaY: 14, tileMode: TileMode.mirror),
-                        child: ColoredBox(color: Liquid.tint(alpha: day ? .6 : .5)),
-                      ),
+                child: LayoutBuilder(
+                  builder: (context, c) {
+                    if (n.overVideo) return ColoredBox(color: Liquid.overVideo(.88));
+                    final body = outline.bodyIn(c.biggest);
+                    return LiquidDrop(radius: body.tlRadiusX, body: body.outerRect, dense: .35);
+                  },
+                ),
               ),
             ),
             Positioned.fill(child: IgnorePointer(child: CustomPaint(painter: _DropLight(outline, day)))),
-            child!,
+            // (an older one is only its glass: what it says would show through the one in front)
+            AnimatedOpacity(opacity: widget.behind > 0 ? 0 : 1, duration: const Duration(milliseconds: 220), child: child),
           ],
         );
       },
@@ -212,7 +214,7 @@ class _LiquidNoticeState extends State<_LiquidNotice> with TickerProviderStateMi
         // the older ones: smaller, their lower edge showing under the new one
         child: TweenAnimationBuilder<double>(
           tween: Tween(end: k.toDouble()),
-          duration: Liquid.still(context) ? Duration.zero : const Duration(milliseconds: 620),
+          duration: Liquid.still(context) ? Duration.zero : Liquid.time(620),
           curve: Liquid.softSpring,
           builder: (context, k, child) {
             final s = 1 - k * .075;
@@ -254,7 +256,7 @@ class _LiquidNoticeState extends State<_LiquidNotice> with TickerProviderStateMi
                   final speed = d.primaryVelocity ?? 0;
                   if (_pull.value < -18 || speed < -250) return _leave();
                   _hold(false);
-                  _pull.animateWith(SpringSimulation(const SpringDescription(mass: 1, stiffness: 380, damping: 16), _pull.value, 0, speed));
+                  _pull.animateWith(SpringSimulation(SpringDescription(mass: 1, stiffness: 380, damping: Liquid.settle(380, 16)), _pull.value, 0, speed));
                 },
                 child: Material(type: MaterialType.transparency, child: glass),
               ),
@@ -377,7 +379,7 @@ class _Drop {
 
   static const _high = 110.0;
 
-  static double _fall(double t) => -_high * (1 - const SpringCurve(damping: 7, waves: 1.2).transform(const Interval(0, .62).transform(t)));
+  static double _fall(double t) => -_high * (1 - Liquid.springy(7, 1.2).transform(const Interval(0, .62).transform(t)));
 
   static _Drop at(double t, bool leaving) {
     if (t >= 1) return const _Drop(0, 1, 0, 0);
@@ -388,7 +390,7 @@ class _Drop {
     }
     final fall = _fall(t);
     final speed = (fall - _fall(math.max(0, t - .02))).abs();
-    final open = const SpringCurve(damping: 6.4, waves: 1.2).transform(const Interval(.24, 1).transform(t));
+    final open = Liquid.springy(6.4, 1.2).transform(const Interval(.24, 1).transform(t));
     // (it is drawn out by its speed, and flattened as it lands and pours)
     final pour = math.sin(const Interval(.26, .58).transform(t) * math.pi);
     return _Drop(fall, open, (speed * .02).clamp(0.0, .45) - pour * .14, 1 - const Interval(.1, .3).transform(t));
@@ -400,6 +402,13 @@ class _Outline extends CustomClipper<Path> {
   _Outline(this.t, this.top, this.leaving);
 
   (Size, Path)? _made;
+  RRect _own = RRect.zero;
+
+  /// The drop itself in a box of [size], without its thread.
+  RRect bodyIn(Size size) {
+    getClip(size);
+    return _own;
+  }
   final double t, top;
   final bool leaving;
 
@@ -419,12 +428,12 @@ class _Outline extends CustomClipper<Path> {
     final d = _Drop.at(t, leaving);
     final full = Size(size.width, size.height - top - foot);
     final cx = size.width / 2, rest = top + full.height / 2;
-    if (t >= 1) return Path()..addRRect(_body(cx, rest, full.width, full.height));
+    if (t >= 1) return Path()..addRRect(_own = _body(cx, rest, full.width, full.height));
     final bead = math.min(_Drop.bead, full.height);
     final w = math.max(bead * .7, ui.lerpDouble(bead * (1 - d.tall * .35), full.width, d.open)!);
     final h = ui.lerpDouble(bead, full.height, d.open.clamp(0.0, 1.0))! * (1 + d.tall);
     final cy = rest + d.lift;
-    final body = Path()..addRRect(_body(cx, cy, w, h));
+    final body = Path()..addRRect(_own = _body(cx, cy, w, h));
     if (d.thread <= 0 || cy < 4) return body;
     // wide where it leaves the edge, thin in the middle, wide again at the drop
     final thin = 1 + 15 * d.thread, base = 16 + 26 * d.thread, hold = math.min(w * .42, bead * .46), mid = cy * .45;
@@ -447,7 +456,7 @@ class _Outline extends CustomClipper<Path> {
 }
 
 class _DropLight extends CustomPainter {
-  const _DropLight(this.shape, this.day);
+  _DropLight(this.shape, this.day) : super(repaint: Liquid.tuned);
   final _Outline shape;
   final bool day;
 

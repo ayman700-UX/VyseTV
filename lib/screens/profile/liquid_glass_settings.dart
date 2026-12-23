@@ -1,0 +1,499 @@
+part of 'profile_page.dart';
+
+// Settings > Appearance > Liquid Glass: everything the glass is made of, each on a slider, with a
+// piece of it over moving pictures that stays in view while they are moved. What is set is read
+// in core/liquid.dart, so all the glass in the app follows at once.
+
+/// A look to start from: what differs from the glass as it comes.
+typedef _GlassLook = ({String name, Map<Setting<int>, int> set});
+
+final _glassLooks = <_GlassLook>[
+  (name: 'VyseTV', set: const {}),
+  (
+    name: 'Clear',
+    set: {AppSettings.glassBlur: 50, AppSettings.glassPanelBlur: 75, AppSettings.glassTint: 80, AppSettings.glassLight: 120, AppSettings.glassVideo: 85},
+  ),
+  (
+    name: 'Frosted',
+    set: {AppSettings.glassBlur: 260, AppSettings.glassPanelBlur: 160, AppSettings.glassBend: 40, AppSettings.glassSplit: 0, AppSettings.glassTint: 115},
+  ),
+  (
+    name: 'Extra liquid',
+    set: {
+      AppSettings.glassBlur: 50, AppSettings.glassPanelBlur: 45, AppSettings.glassBend: 75, AppSettings.glassEdge: 230, AppSettings.glassSplit: 240, //
+      AppSettings.glassTint: 70, AppSettings.glassZoom: 200, AppSettings.glassLight: 130, AppSettings.glassBounce: 150,
+    },
+  ),
+];
+
+bool _glassIs(_GlassLook look) => AppSettings.glassLook.every((s) => s.value == (look.set[s] ?? s.fallback));
+
+void _setGlass(_GlassLook look) {
+  for (final s in AppSettings.glassLook) {
+    s.set(look.set[s] ?? s.fallback);
+  }
+}
+
+class _GlassSettings extends StatelessWidget {
+  const _GlassSettings();
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: AppSettings.liquidGlass,
+    builder: (context, on, _) {
+      final toggle = _Section(
+        title: 'Liquid Glass',
+        children: [
+          _Row(
+            title: 'Liquid Glass',
+            subtitle: on ? 'Move a slider and all the glass in the app follows' : 'Turn it on to choose how it looks and moves',
+            trailing: _Toggle(AppSettings.liquidGlass),
+          ),
+        ],
+      );
+      if (!on) return toggle;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [toggle, const _GlassBench(child: _GlassDials())],
+      );
+    },
+  );
+}
+
+class _GlassDials extends StatelessWidget {
+  const _GlassDials();
+
+  static const _colours = ['', 'accent', '5AC8FA', '4C7DFF', 'A97BFF', 'FF6FA8', 'FF9F45', '5BD68A'];
+  static const _names = ['None', 'Your accent', 'Sky', 'Blue', 'Violet', 'Pink', 'Orange', 'Green'];
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: LiquidLens.changes,
+    builder: (context, _) {
+      final painted = LiquidLens.painted;
+      final look = _glassLooks.where(_glassIs).firstOrNull?.name ?? 'Yours';
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _Section(
+            title: 'Start from',
+            children: [
+              _Row(
+                title: 'Look',
+                subtitle: look == 'Yours' ? 'Your own mix. Picking one of these replaces it' : 'Pick one, then change anything below',
+                below: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: _Choice<String>(
+                    value: look,
+                    options: [for (final l in _glassLooks) l.name],
+                    label: (l) => l,
+                    onChanged: (l) => _setGlass(_glassLooks.firstWhere((x) => x.name == l)),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          _Section(
+            title: 'Glass',
+            subtitle: painted ? 'This device is drawing painted glass, so blur and bending do not show. Choose a quality under Performance to turn them on.' : null,
+            children: [
+              _Dial(AppSettings.glassBlur, 'Blur', 'How soft the page looks through the bars', max: 300),
+              _Dial(AppSettings.glassPanelBlur, 'Blur in menus and pop-ups', 'Lower is clearer, but what is behind gets in the way of the words', max: 300),
+              _Dial(AppSettings.glassBend, 'Bending', 'How far the edge pulls in what is behind it', max: 250),
+              _Dial(AppSettings.glassEdge, 'Edge thickness', 'How much of the glass is curved', min: 20, max: 300),
+              _Dial(AppSettings.glassSplit, 'Colour split', 'The thin rainbow where the edge bends', max: 400),
+              _Dial(AppSettings.glassZoom, 'Magnify', 'How much larger things look through it', max: 600),
+            ],
+          ),
+          _Section(
+            title: 'Light',
+            children: [
+              _Dial(AppSettings.glassLight, 'Edge light', 'How bright the light on the edge is', max: 250),
+              _Dial(AppSettings.glassRound, 'Light all the way round', 'The faint line between the two bright corners', max: 500),
+              _Dial(AppSettings.glassAngle, 'Where the light comes from', 'From the top, clockwise', max: 350, unit: '°'),
+            ],
+          ),
+          _Section(
+            title: 'Colour',
+            children: [
+              _Dial(AppSettings.glassTint, 'Tint', 'How much it evens out what is behind, so words can be read. 0 is bare glass', max: 180),
+              _Dial(AppSettings.glassBright, 'Brightness', 'The glass itself, darker or lighter', min: 50, max: 160),
+              _Dial(AppSettings.glassRich, 'Richness', 'How strong the colours behind it look', max: 200),
+              _Row(
+                title: 'Colour in the glass',
+                subtitle: _names[math.max(0, _colours.indexOf(AppSettings.glassColour.value))],
+                below: Wrap(
+                  spacing: 10,
+                  runSpacing: 10,
+                  children: [for (final (i, c) in _colours.indexed) _Swatch(c, _names[i])],
+                ),
+              ),
+              if (AppSettings.glassColour.value.isNotEmpty) _Dial(AppSettings.glassColourAmount, 'How much colour', 'From a hint to stained glass', max: 100),
+              _Dial(AppSettings.glassVideo, 'Glass over a video', "The player's menus. Lower lets more of the picture through", min: 30, max: 115),
+            ],
+          ),
+          _Section(
+            title: 'Movement',
+            subtitle: Liquid.still(context) ? 'This device asks for less motion, so nothing springs.' : null,
+            children: [
+              _Dial(AppSettings.glassSpeed, 'Speed', 'Menus, pop-ups, notifications and the drop in the navbar', min: 50, max: 200),
+              _Dial(AppSettings.glassBounce, 'Bounce', '0 stops dead, 200 wobbles', max: 200),
+            ],
+          ),
+          _Section(
+            title: 'Performance',
+            subtitle: 'For this device only. Everything above follows your account.',
+            children: [
+              _Row(
+                title: 'Quality',
+                subtitle: switch (AppSettings.glassQuality.value) {
+                  'painted' => 'Painted: no blur or bending. The lightest there is',
+                  'standard' => 'Standard: live glass, even on a device VyseTV would have painted it on',
+                  'high' => 'High: smoother blur and edges, for a strong device',
+                  'ultra' => 'Ultra: the finest it can be drawn. Only for powerful devices',
+                  _ => 'Automatic: live glass, or painted where the device is not up to it',
+                },
+                below: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: _Segmented<String>(
+                    setting: AppSettings.glassQuality,
+                    options: const ['auto', 'painted', 'standard', 'high', 'ultra'],
+                    label: (q) => switch (q) {
+                      'painted' => 'Painted',
+                      'standard' => 'Standard',
+                      'high' => 'High',
+                      'ultra' => 'Ultra',
+                      _ => 'Automatic',
+                    },
+                  ),
+                ),
+              ),
+              // (only a phone or a tablet is watched)
+              if (Liquid.handheld)
+                _Row(
+                  title: 'Never switch to painted glass',
+                  subtitle: 'VyseTV drops to painted glass when the screen keeps stuttering. On, it keeps going whatever happens',
+                  trailing: _Toggle(AppSettings.glassKeep),
+                ),
+            ],
+          ),
+        ],
+      );
+    },
+  );
+}
+
+/// One slider, what it is at, and a way back when it was moved.
+class _Dial extends StatelessWidget {
+  const _Dial(this.setting, this.title, this.blurb, {this.min = 0, required this.max, this.unit = '%'});
+  final Setting<int> setting;
+  final String title, blurb, unit;
+  final int min, max;
+
+  static const _step = 5;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: setting,
+    builder: (context, v, _) => _Row(
+      title: title,
+      subtitle: blurb,
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (v != setting.fallback)
+            Pressable(
+              onTap: () => setting.set(setting.fallback),
+              tooltip: 'Put $title back',
+              focusRadius: 16,
+              builder: (context, hovered, _) => Padding(
+                padding: const EdgeInsets.all(7),
+                child: Icon(Icons.replay_rounded, size: 18, color: hovered ? VyseColors.text : VyseColors.textDim),
+              ),
+            ),
+          SizedBox(
+            width: 48,
+            child: Text(
+              '$v$unit',
+              textAlign: TextAlign.right,
+              style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: VyseColors.textSoft, fontFeatures: const [FontFeature.tabularFigures()]),
+            ),
+          ),
+        ],
+      ),
+      below: Semantics(
+        label: title,
+        child: SliderTheme(
+         data: SliderTheme.of(context).copyWith(tickMarkShape: SliderTickMarkShape.noTickMark),
+         child: DpadSlider(
+          value: v.toDouble(),
+          min: min.toDouble(),
+          max: max.toDouble(),
+          step: _step.toDouble(),
+          onChanged: (v) => setting.set(v.round()),
+          child: VyseSlider(
+          value: v.clamp(min, max).toDouble(),
+          min: min.toDouble(),
+          max: max.toDouble(),
+          divisions: (max - min) ~/ _step,
+          semanticFormatterCallback: (v) => '${v.round()}$unit',
+          // (saved once it is let go, not at every step on the way)
+          onChanged: (v) => setting.value = v.round(),
+          onChangeEnd: (v) => setting.set(v.round()),
+          ),
+         ),
+        ),
+      ),
+    ),
+  );
+}
+
+class _Swatch extends StatelessWidget {
+  const _Swatch(this.colour, this.name);
+  final String colour, name;
+
+  @override
+  Widget build(BuildContext context) {
+    final on = AppSettings.glassColour.value == colour;
+    final fill = switch (colour) { '' => null, 'accent' => VyseColors.accent, _ => Color(0xFF000000 | int.parse(colour, radix: 16)) };
+    return Pressable(
+      onTap: () => AppSettings.glassColour.set(colour),
+      tooltip: name,
+      focusRadius: 20,
+      builder: (context, hovered, _) => Container(
+        width: 40,
+        height: 40,
+        decoration: BoxDecoration(shape: BoxShape.circle, color: fill ?? VyseColors.ink.withValues(alpha: hovered ? .16 : .08)),
+        child: on || fill == null
+            ? Icon(on ? Icons.check_rounded : Icons.block_rounded, size: 19, color: fill == null ? VyseColors.text : (fill.computeLuminance() > .45 ? Colors.black : Colors.white))
+            : null,
+      ),
+    );
+  }
+}
+
+/// [child], with a piece of glass over moving pictures above it that stays at the top of the page
+/// while [child] is scrolled: every slider is seen working.
+class _GlassBench extends StatefulWidget {
+  const _GlassBench({required this.child});
+  final Widget child;
+
+  @override
+  State<_GlassBench> createState() => _GlassBenchState();
+}
+
+class _GlassBenchState extends State<_GlassBench> with SingleTickerProviderStateMixin {
+  late final _drift = AnimationController(vsync: this, duration: const Duration(seconds: 16));
+  final _down = ValueNotifier<double>(0);
+  final _whole = GlobalKey(), _menu = GlobalKey();
+  ScrollPosition? _scroll;
+  int _at = 0;
+
+  static const _gap = 24.0, _above = 8.0;
+  double _tall = 200;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final now = Scrollable.maybeOf(context)?.position;
+    if (now != _scroll) {
+      _scroll?.removeListener(_place);
+      _scroll = now?..addListener(_place);
+    }
+    Liquid.still(context) ? _drift.stop() : _drift.repeat(reverse: true);
+  }
+
+  @override
+  void dispose() {
+    _scroll?.removeListener(_place);
+    _drift.dispose();
+    _down.dispose();
+    super.dispose();
+  }
+
+  void _place() {
+    final box = _whole.currentContext?.findRenderObject(), at = _scroll;
+    if (!mounted || at == null || !at.hasPixels || box is! RenderBox || !box.hasSize) return;
+    // (a low window has no room for it and the sliders both)
+    if (!at.hasViewportDimension || at.viewportDimension < _tall * 2.2) {
+      _down.value = 0;
+      return;
+    }
+    final view = RenderAbstractViewport.of(box);
+    final top = view.getOffsetToReveal(box, 0).offset;
+    // (clear of a phone's notch, where the page runs up under it)
+    final notch = math.max(0.0, MediaQuery.viewPaddingOf(context).top - (view as RenderBox).localToGlobal(Offset.zero).dy);
+    _down.value = (at.pixels - top + notch + _above).clamp(0.0, math.max(0.0, box.size.height - _tall));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    _tall = Layout.isPhone(context) ? 176 : 220;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _place());
+    return Stack(
+      key: _whole,
+      children: [
+        Padding(padding: EdgeInsets.only(top: _tall + _gap), child: widget.child),
+        Positioned(
+          left: 0,
+          right: 0,
+          top: 0,
+          height: _tall,
+          child: ValueListenableBuilder(
+            valueListenable: _down,
+            builder: (context, down, child) => Transform.translate(
+              offset: Offset(0, down),
+              // (what scrolls away goes under it, not past it)
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  if (down > 0) Positioned(left: -2, right: -2, top: -80, bottom: Look.panel, child: ColoredBox(color: Theme.of(context).scaffoldBackgroundColor)),
+                  // (held at the top it is only to look at for the arrow keys: Up would land on it
+                  // and pass over every setting that has gone under it)
+                  Positioned.fill(child: ExcludeFocus(excluding: down > 0, child: child!)),
+                ],
+              ),
+            ),
+            child: _bench(context),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _bench(BuildContext context) => ClipRRect(
+    borderRadius: BorderRadius.circular(Look.panel),
+    child: Stack(
+      fit: StackFit.expand,
+      children: [
+        RepaintBoundary(child: CustomPaint(painter: _BenchPictures(_drift, VyseColors.light))),
+        Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              LiquidPane(
+                radius: 32,
+                loose: true,
+                padding: const EdgeInsets.all(5),
+                child: LiquidTrack(
+                  selected: _at,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      for (final (i, (icon, name)) in const [(Icons.home_rounded, 'Home'), (Icons.explore_outlined, 'Discover'), (Icons.search_rounded, 'Search'), (Icons.movie_outlined, 'Movies')].indexed)
+                        LiquidSpot(
+                          id: i,
+                          child: Pressable(
+                            onTap: () => setState(() => _at = i),
+                            focusRadius: 27,
+                            builder: (context, _, _) => SizedBox(
+                              width: 70,
+                              height: 54,
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Icon(icon, size: 21, color: i == _at ? VyseColors.text : VyseColors.textSoft),
+                                  const SizedBox(height: 3),
+                                  Text(name, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: i == _at ? VyseColors.text : VyseColors.textSoft)),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _try(_menu, 'Try a menu', () {
+                    final box = _menu.currentContext!.findRenderObject()! as RenderBox;
+                    final from = box.localToGlobal(Offset.zero) & box.size;
+                    showVyseMenu<int>(
+                      context: context,
+                      position: RelativeRect.fromLTRB(from.left, from.bottom + 8, from.left, 0),
+                      items: [
+                        for (final (i, t) in const ['Play', 'Add to My List', 'Mark as watched', 'Share'].indexed) PopupMenuItem(value: i, height: 42, child: Text(t)),
+                      ],
+                    );
+                  }),
+                  const SizedBox(width: 10),
+                  _try(null, 'Try a notification', () => showToast(context, const Text('This is how a notification looks'))),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+
+  Widget _try(Key? key, String label, VoidCallback onTap) => Pressable(
+    key: key,
+    onTap: onTap,
+    focusRadius: 18,
+    builder: (context, hovered, _) => LiquidPane(
+      radius: 18,
+      tint: .3,
+      padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 9),
+      child: Text(label, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: hovered ? VyseColors.text : VyseColors.textSoft)),
+    ),
+  );
+}
+
+/// Posters and words going slowly by: something with edges, colours and letters to look through.
+class _BenchPictures extends CustomPainter {
+  _BenchPictures(this.t, this.day) : super(repaint: t);
+  final Animation<double> t;
+  final bool day;
+
+  static const _hues = [
+    (Color(0xFF1C7C8C), Color(0xFF0B2B33), Color(0xFFA9F0DC)),
+    (Color(0xFFC96A1E), Color(0xFF3A1606), Color(0xFFFFE3A3)),
+    (Color(0xFF6A4BC4), Color(0xFF1D1242), Color(0xFFFFC2DE)),
+    (Color(0xFF4F8A4B), Color(0xFF122812), Color(0xFFF4F0B0)),
+    (Color(0xFFB33A5B), Color(0xFF33091A), Color(0xFFFFD0B8)),
+    (Color(0xFF3C6FB0), Color(0xFF0C1C36), Color(0xFFE6F2FF)),
+  ];
+  static const _words = ['Blue Hour', 'Harbour', 'Paper Moons', 'Low Tide', 'Ember Road', 'Winterline'];
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.drawRect(Offset.zero & size, Paint()..color = day ? const Color(0xFFE9EBEF) : const Color(0xFF08090B));
+    const w = 132.0, gap = 14.0;
+    final h = size.height - 36, shift = -Curves.easeInOutSine.transform(t.value) * (w + gap) * 3;
+    for (var i = 0; i * (w + gap) + shift < size.width; i++) {
+      final box = Rect.fromLTWH(12 + i * (w + gap) + shift, 18, w, h);
+      if (box.right < 0) continue;
+      final (top, low, moon) = _hues[i % _hues.length];
+      canvas.save();
+      canvas.clipRRect(RRect.fromRectAndRadius(box, const Radius.circular(16)));
+      canvas.drawRect(
+        box,
+        Paint()..shader = LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [top, low]).createShader(box),
+      );
+      canvas.drawCircle(box.topLeft + Offset(w * (.3 + .4 * (i % 2)), h * .34), 17, Paint()..color = moon);
+      final hill = Path()
+        ..moveTo(box.left, box.bottom)
+        ..lineTo(box.left, box.top + h * .66)
+        ..quadraticBezierTo(box.left + w * .35, box.top + h * .42, box.left + w * .62, box.top + h * .64)
+        ..quadraticBezierTo(box.left + w * .82, box.top + h * .76, box.right, box.top + h * .58)
+        ..lineTo(box.right, box.bottom)
+        ..close();
+      canvas.drawPath(hill, Paint()..color = low.withValues(alpha: .85));
+      final word = TextPainter(
+        text: TextSpan(text: _words[i % _words.length], style: const TextStyle(fontFamily: 'Inter', fontSize: 15, fontWeight: FontWeight.w700, color: Colors.white)),
+        textDirection: TextDirection.ltr,
+        maxLines: 1,
+      )..layout(maxWidth: w - 20);
+      word.paint(canvas, Offset(box.left + 12, box.bottom - 30));
+      word.dispose();
+      canvas.restore();
+    }
+  }
+
+  @override
+  bool shouldRepaint(_BenchPictures oldDelegate) => oldDelegate.day != day;
+}

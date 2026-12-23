@@ -26,15 +26,17 @@ class WatchedSync {
   static const _simklEvery = Duration(hours: 2);
   static const _wetrakrEvery = Duration(minutes: 30);
 
-  /// How far back the first look goes. Older watches come in with Import.
-  static const firstLook = Duration(days: 30);
+  /// Where the first look starts: the whole history (a library of years, all of it ticked).
+  static final firstLook = DateTime.utc(1970);
 
-  /// Titles new to VyseTV at most per look, newest first.
+  /// Titles new to VyseTV that get a History entry per look, newest first; the rest are ticked
+  /// all the same ([WatchProgress.keepWatched]), without one.
   static const newTitles = 100;
 
   static bool _busy = false;
 
-  static String _k(TrackerId id, String what) => 'trackers.${id.name}.watched.$what';
+  // ("watched2": every copy looks at the whole history once more, now that none of it is dropped)
+  static String _k(TrackerId id, String what) => 'trackers.${id.name}.watched2.$what';
 
   /// Looks at the services [on] says to (signed in, and "Scrobble what I watch" on), each when
   /// it's due ([force]: now). Returns how many titles changed.
@@ -74,9 +76,10 @@ class WatchedSync {
 
   static Future<int> _trakt(SharedPreferences p) async {
     const id = TrackerId.trakt;
-    final since = DateTime.tryParse(p.getString(_k(id, 'since')) ?? '') ?? DateTime.now().subtract(firstLook);
+    final saved = DateTime.tryParse(p.getString(_k(id, 'since')) ?? '');
+    final since = saved ?? firstLook;
     final r = await TraktTracker.watchedSince(since, movies: p.getString(_k(id, 'movies')), episodes: p.getString(_k(id, 'episodes')));
-    final n = await apply(r.plays);
+    final n = await apply(r.plays, first: saved == null);
     // next time from Trakt's own latest watched time (its clock, not this device's), less a
     // minute to be safe: a play seen twice changes nothing
     var next = since;
@@ -91,20 +94,18 @@ class WatchedSync {
 
   static Future<int> _simkl(SharedPreferences p) async {
     const id = TrackerId.simkl;
-    final r = await SimklTracker.watchedSince(p.getString(_k(id, 'cursor')));
-    final n = await apply(r.watched);
+    final cursor = p.getString(_k(id, 'cursor'));
+    final r = await SimklTracker.watchedSince(cursor, from: firstLook.toIso8601String());
+    final n = await apply(r.watched, first: cursor == null);
     if (r.cursor != null) await p.setString(_k(id, 'cursor'), r.cursor!);
     return n;
   }
 
   static Future<int> _wetrakr(SharedPreferences p) async {
     const id = TrackerId.wetrakr;
-    final r = await WeTrakrTracker.watchedSince(
-      movies: p.getString(_k(id, 'movies')),
-      episodes: p.getString(_k(id, 'episodes')),
-      firstLook: DateTime.now().subtract(firstLook),
-    );
-    final n = await apply(r.plays);
+    final movies = p.getString(_k(id, 'movies')), episodes = p.getString(_k(id, 'episodes'));
+    final r = await WeTrakrTracker.watchedSince(movies: movies, episodes: episodes, firstLook: firstLook);
+    final n = await apply(r.plays, first: movies == null && episodes == null);
     await p.setString(_k(id, 'movies'), r.movies);
     await p.setString(_k(id, 'episodes'), r.episodes);
     return n;
@@ -118,13 +119,14 @@ class WatchedSync {
     }
   }
 
-  /// Puts [watched] (one per film or episode watched there) into History. Returns how many
-  /// titles changed.
-  static Future<int> apply(List<RemoteTitle> watched) async {
+  /// Puts [watched] (one per film or episode watched there) into History, and ticks what
+  /// doesn't get an entry there. [first]: a service's first look, which may need many more
+  /// IMDb-only titles looked up. Returns how many titles changed.
+  static Future<int> apply(List<RemoteTitle> watched, {bool first = false}) async {
     if (watched.isEmpty) return 0;
-    await LibraryImport.resolveIds(watched);
+    await LibraryImport.resolveIds(watched, wide: first);
     final byTitle = <String, Map<String, DateTime>>{};
-    final first = <String, RemoteTitle>{};
+    final firstOf = <String, RemoteTitle>{};
     for (final t in watched) {
       final k = t.key;
       if (k == null) continue;
@@ -133,15 +135,20 @@ class WatchedSync {
       final item = episode ? WatchProgress.itemKey(season: t.season, episode: t.episode) : WatchProgress.film;
       final items = byTitle[k] ??= {};
       if (items[item] == null || t.at.isAfter(items[item]!)) items[item] = t.at;
-      first[k] ??= t;
+      firstOf[k] ??= t;
     }
     DateTime latest(String k) => byTitle[k]!.values.reduce((a, b) => a.isAfter(b) ? a : b);
     final here = <String, Media>{for (final e in WatchProgress.entries.value) e.media.key: e.media};
     final fresh = byTitle.keys.where((k) => !here.containsKey(k)).toList()..sort((a, b) => latest(b).compareTo(latest(a)));
-    final found = await LibraryImport.mediaFor([for (final k in fresh.take(newTitles)) first[k]!]);
-    return WatchProgress.applyWatched([
+    final found = await LibraryImport.mediaFor([for (final k in fresh.take(newTitles)) firstOf[k]!]);
+    final n = WatchProgress.applyWatched([
       for (final MapEntry(key: k, value: items) in byTitle.entries)
         if (here[k] ?? found[k]?.media case final m?) (media: m, items: items, runtime: found[k]?.runtime),
     ]);
+    // the rest (past [newTitles], or no details to be had) ticked without a History entry
+    return n + WatchProgress.keepWatched({
+      for (final MapEntry(key: k, value: items) in byTitle.entries)
+        if (here[k] == null && found[k] == null) k: items,
+    });
   }
 }

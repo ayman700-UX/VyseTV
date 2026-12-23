@@ -2,22 +2,26 @@
 //
 // Each stands in for the widget the app would have used, and is that widget, untouched, while the
 // look is off: a pane for a panel, a dialog, a sheet, a menu, a slider. Pages use these and never
-// ask whether the look is on. The only file that knows the liquid_glass_widgets package.
+// ask whether the look is on.
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
-import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lgw;
+import 'package:flutter/rendering.dart';
 
 import '../core/liquid.dart';
 import '../core/look.dart';
 import '../core/theme.dart';
+import '../data/app_settings.dart';
 import 'common.dart' show Pressable;
+import 'liquid_lens.dart';
 
-/// What floats over a page: blurred, tinted, lit at its edge, and bending what is behind it there.
+/// What floats over a page: a drop of clear liquid that bends what is behind it
+/// (widgets/liquid_lens.dart).
 class LiquidPane extends StatelessWidget {
-  const LiquidPane({super.key, required this.child, this.radius = Look.panel, this.padding = EdgeInsets.zero, this.painted = false, this.dark = false, this.tint = .52});
+  const LiquidPane({super.key, required this.child, this.radius = Look.panel, this.padding = EdgeInsets.zero, this.painted = false, this.dark = false, this.tint = .15, this.loose = false, this.light = 1});
   final Widget child;
   final double radius;
   final EdgeInsetsGeometry padding;
@@ -28,8 +32,14 @@ class LiquidPane extends StatelessWidget {
   /// Smoked whatever the app's colours (over a picture, in a player).
   final bool dark;
 
-  /// How much the glass is tinted: more where there is more to read.
+  /// How cloudy it is, 0 to 1: more where there is more to read. Over a video, how much paint.
   final double tint;
+
+  /// What is on it may swell past its edge (a bar's marker as it moves).
+  final bool loose;
+
+  /// How bright its edge is next to other glass.
+  final double light;
 
   @override
   Widget build(BuildContext context) {
@@ -49,92 +59,65 @@ class LiquidPane extends StatelessWidget {
   }
 
   Widget _at(BuildContext context, double v, Widget child) {
-    final flat = painted || Liquid.paintedOnly;
     final round = BorderRadius.circular(radius);
     return Stack(
       fit: StackFit.passthrough,
+      clipBehavior: Clip.none,
       children: [
         Positioned.fill(
           child: IgnorePointer(
-            child: flat
-                ? DecoratedBox(decoration: BoxDecoration(borderRadius: round, color: Liquid.tint(dark: dark, alpha: (painted ? tint : .96) * v)))
-                : _LiveGlass(radius: radius, dark: dark, tint: tint, shown: v),
+            child: painted
+                ? ListenableBuilder(
+                    listenable: Liquid.tuned,
+                    // (no lens can see a video: what light does in glass is painted, brighter where
+                    // the dome faces it and at its foot, where it comes out again)
+                    builder: (context, _) {
+                      Color w(double a) => Colors.white.withValues(alpha: math.min(1, a * v * Liquid.of(AppSettings.glassLight)));
+                      return DecoratedBox(
+                        decoration: BoxDecoration(borderRadius: round, color: Liquid.overVideo(tint * v)),
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            borderRadius: round,
+                            gradient: LinearGradient(begin: const Alignment(-.35, -1), end: const Alignment(.35, 1), colors: [w(.13), w(.02), w(0), w(.06)], stops: const [0, .3, .7, 1]),
+                          ),
+                        ),
+                      );
+                    },
+                  )
+                : LiquidDrop(radius: radius, dark: dark, dense: tint, shown: v, light: light),
           ),
         ),
-        Positioned.fill(child: IgnorePointer(child: CustomPaint(painter: _PaneLight(radius, v, VyseColors.light && !dark)))),
-        ClipRRect(borderRadius: round, child: child),
+        // (the lens draws its own light)
+        Positioned.fill(
+          child: IgnorePointer(
+            child: ListenableBuilder(
+              listenable: LiquidLens.changes,
+              builder: (context, _) => CustomPaint(painter: _PaneLight(radius, !LiquidLens.painted && !painted ? 0 : v, VyseColors.light && !dark)),
+            ),
+          ),
+        ),
+        loose ? child : ClipRRect(borderRadius: round, child: child),
       ],
     );
   }
 }
 
-/// The live glass: the package's own, which bends light where the renderer can (Impeller: iPhone,
-/// Mac, Android) and blurs elsewhere; there a thin band along the edge is lit by what is behind
-/// it, as a thick edge is.
-class _LiveGlass extends StatelessWidget {
-  const _LiveGlass({required this.radius, required this.dark, required this.tint, required this.shown});
-  final double radius, tint, shown;
-  final bool dark;
+/// A round or pill-shaped key of the player: nearly clear glass over the video.
+class VideoGlass extends StatelessWidget {
+  const VideoGlass({super.key, required this.child, this.lit = false, this.padding = EdgeInsets.zero});
+  final Widget child;
+
+  /// Under the pointer.
+  final bool lit;
+  final EdgeInsets padding;
 
   @override
-  Widget build(BuildContext context) {
-    final bends = ui.ImageFilter.isShaderFilterSupported;
-    final day = VyseColors.light && !dark;
-    return LayoutBuilder(
-      builder: (context, c) {
-        final r = math.min(radius, c.biggest.shortestSide / 2);
-        final glass = lgw.AdaptiveGlass(
-          shape: lgw.LiquidRoundedSuperellipse(borderRadius: r),
-          quality: bends ? lgw.GlassQuality.premium : lgw.GlassQuality.standard,
-          settings: (day ? lgw.LiquidGlassSettings.ios27Light : lgw.LiquidGlassSettings.ios27Dark).copyWith(
-            visibility: shown,
-            glassColor: Liquid.tint(dark: dark, alpha: tint),
-            blur: 9,
-            shadowElevation: 0,
-            shadow: const [],
-          ),
-          child: const SizedBox.expand(),
-        );
-        if (bends) return glass;
-        return Stack(
-          fit: StackFit.expand,
-          children: [
-            glass,
-            if (shown == 1)
-              ClipPath(
-                clipper: _EdgeBand(r),
-                child: BackdropFilter(
-                  filter: const ui.ColorFilter.matrix([1.45, 0, 0, 0, 3, 0, 1.45, 0, 0, 3, 0, 0, 1.45, 0, 3, 0, 0, 0, 1, 0]),
-                  child: const SizedBox.expand(),
-                ),
-              ),
-          ],
-        );
-      },
-    );
-  }
-}
-
-class _EdgeBand extends CustomClipper<Path> {
-  const _EdgeBand(this.radius);
-  final double radius;
-
-  @override
-  Path getClip(Size size) {
-    final outer = RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(radius));
-    return Path()
-      ..fillType = PathFillType.evenOdd
-      ..addRRect(outer)
-      ..addRRect(outer.deflate(2));
-  }
-
-  @override
-  bool shouldReclip(_EdgeBand old) => old.radius != radius;
+  Widget build(BuildContext context) => LiquidPane(radius: 999, painted: true, dark: true, tint: lit ? .62 : .4, loose: true, padding: padding, child: child);
 }
 
 /// Only the light of glass, to lay over a panel that draws itself.
 class LiquidEdge extends CustomPainter {
-  const LiquidEdge({required this.radius, this.strength = 1});
+  LiquidEdge({required this.radius, this.strength = 1}) : super(repaint: Liquid.tuned);
   final double radius, strength;
 
   @override
@@ -148,7 +131,7 @@ class LiquidEdge extends CustomPainter {
 }
 
 class _PaneLight extends CustomPainter {
-  const _PaneLight(this.radius, this.strength, this.day);
+  _PaneLight(this.radius, this.strength, this.day) : super(repaint: Liquid.tuned);
   final double radius, strength;
   final bool day;
 
@@ -226,8 +209,8 @@ Future<T?> showVyseDialog<T>({
       barrierDismissible: barrierDismissible,
       barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
       barrierColor: barrierColor ?? Colors.black.withValues(alpha: VyseColors.light ? .22 : .42),
-      transitionDuration: const Duration(milliseconds: 520),
-      leaves: const Duration(milliseconds: 260),
+      transitionDuration: Liquid.time(520),
+      leaves: Liquid.time(260),
       settings: routeSettings,
       pageBuilder: (context, _, _) {
         final page = themes.wrap(Builder(builder: builder));
@@ -274,7 +257,7 @@ class VyseDialog extends StatelessWidget {
       elevation: 0,
       alignment: alignment,
       // (a clear dialog brings a panel of its own)
-      child: backgroundColor?.a == 0 ? _Come(child: inside) : LiquidPane(radius: math.max(30, corner), tint: .74, child: inside),
+      child: backgroundColor?.a == 0 ? _Come(child: inside) : LiquidPane(radius: math.max(30, corner), tint: .6, child: inside),
     );
   }
 }
@@ -448,7 +431,7 @@ Future<T?> showVyseSheet<T>({
               padding: EdgeInsets.fromLTRB(8, 0, 8, inset),
               child: LiquidPane(
                 radius: 36,
-                tint: .72,
+                tint: .55,
                 // (what is inside keeps clear of the system's bar by what the sheet has not done)
                 child: MediaQuery(
                   data: MediaQuery.of(context).copyWith(padding: MediaQuery.paddingOf(context).copyWith(bottom: math.max(0, foot - inset))),
@@ -491,8 +474,8 @@ Future<T?> showLiquidPanel<T>(BuildContext context, {required Rect from, require
         barrierDismissible: true,
         barrierLabel: label,
         barrierColor: Colors.black.withValues(alpha: .12),
-        transitionDuration: const Duration(milliseconds: 560),
-        leaves: const Duration(milliseconds: 360),
+        transitionDuration: Liquid.time(560),
+        leaves: Liquid.time(360),
         transitionBuilder: (context, _, _, child) => child,
         pageBuilder: (context, animation, _) => _Pour(animation: animation, from: from, place: place, builder: builder, overVideo: overVideo),
       ),
@@ -536,7 +519,7 @@ class _PourState extends State<_Pour> {
 
   @override
   Widget build(BuildContext context) {
-    final still = Liquid.still(context), flat = widget.overVideo || Liquid.paintedOnly;
+    final still = Liquid.still(context);
     return AnimatedBuilder(
       animation: widget.animation,
       child: Material(type: MaterialType.transparency, child: Builder(builder: widget.builder)),
@@ -552,12 +535,9 @@ class _PourState extends State<_Pour> {
             IgnorePointer(
               child: ClipPath(
                 clipper: shape,
-                child: flat
-                    ? ColoredBox(color: Liquid.tint(dark: widget.overVideo, alpha: .96 * pour.strength))
-                    : BackdropFilter(
-                        filter: ui.ImageFilter.blur(sigmaX: 12 * pour.strength, sigmaY: 12 * pour.strength, tileMode: TileMode.mirror),
-                        child: ColoredBox(color: Liquid.tint(alpha: .68 * pour.strength)),
-                      ),
+                child: widget.overVideo
+                    ? ColoredBox(color: Liquid.overVideo(.86 * pour.strength))
+                    : LiquidDrop(radius: shape.body.tlRadiusX, body: shape.body.outerRect, other: shape.root, merge: shape.merge, dense: .5, shown: pour.strength),
               ),
             ),
             IgnorePointer(child: CustomPaint(painter: _PourLight(shape, day: VyseColors.light && !widget.overVideo))),
@@ -620,7 +600,7 @@ class _PourAt {
   static double _part(double t, double a, double b, [Curve c = Curves.linear]) => Interval(a, b, curve: c).transform(t);
 
   static _PourAt coming(double t) => _PourAt(
-    out: _part(t, 0, .4, const SpringCurve(damping: 6.5, waves: .9)),
+    out: _part(t, 0, .4, Liquid.springy(6.5, .9)),
     wide: _part(t, .15, .9, Liquid.softSpring),
     tall: _part(t, .22, 1, Liquid.softSpring),
     thread: t >= 1 ? 0 : 1 - _part(t, .16, .38),
@@ -650,9 +630,20 @@ class _PourClip extends CustomClipper<Path> {
   _PourClip(this.place, this.from, this.at);
 
   (Rect, Path)? _made;
+  RRect _body = RRect.zero;
+
+  /// The drop itself, without its thread.
+  RRect get body {
+    getClip(Size.zero);
+    return _body;
+  }
   final _Placed place;
   final Rect from;
   final _PourAt at;
+
+  /// The button, while the drop still hangs on it, and how far the two reach for each other.
+  RRect? get root => merge > 0 && !from.isEmpty ? button : null;
+  double get merge => 84 * at.thread * math.min(1, at.out * 3);
 
   RRect get button => RRect.fromRectAndRadius(from, Radius.circular(from.shortestSide / 2));
 
@@ -669,7 +660,7 @@ class _PourClip extends CustomClipper<Path> {
   Path _make() {
     final panel = place.panel;
     if (panel.isEmpty) return Path();
-    if (at.out == 1 && at.wide == 1 && at.tall == 1 && at.thread == 0) return Path()..addRRect(RRect.fromRectAndRadius(panel, const Radius.circular(Look.panel)));
+    if (at.out == 1 && at.wide == 1 && at.tall == 1 && at.thread == 0) return Path()..addRRect(_body = RRect.fromRectAndRadius(panel, const Radius.circular(Look.panel)));
     final down = panel.center.dy >= from.center.dy, way = down ? 1.0 : -1.0;
     final edge = down ? from.bottom : from.top;
     final bw = math.min((from.width * .7).clamp(34.0, 62.0), panel.width), bh = math.min(34.0, panel.height);
@@ -681,22 +672,9 @@ class _PourClip extends CustomClipper<Path> {
     final l = mix(drop.left, panel.left, at.wide), r = mix(drop.right, panel.right, at.wide);
     final t = mix(drop.top, panel.top, at.tall), b = mix(drop.bottom, panel.bottom, at.tall);
     final body = Rect.fromLTRB(math.min(l, r - 6), math.min(t, b - 6), r, b);
-    var path = Path()..addRRect(RRect.fromRectAndRadius(body, Radius.circular(math.min(Look.panel, body.shortestSide / 2))));
-    if (at.thread > 0) {
-      // wide where it leaves the button, thin in the middle, wide again at the drop
-      final near = down ? body.top : body.bottom, foot = near + way * math.min(body.height * .4, bh * .5);
-      final root = edge - way * 6, mid = (edge + near) / 2;
-      final base = math.min(from.width * .42, 12 + 16 * at.thread), thin = 1 + 9 * at.thread, hold = math.min(body.width * .4, bw * .42);
-      final thread = Path()
-        ..moveTo(cx - base, root)
-        ..cubicTo(cx - base * .5, edge, cx - thin, mid - way * 4, cx - thin, mid)
-        ..cubicTo(cx - thin, mid + way * 5, cx - hold, near, cx - hold, foot)
-        ..lineTo(cx + hold, foot)
-        ..cubicTo(cx + hold, near, cx + thin, mid + way * 5, cx + thin, mid)
-        ..cubicTo(cx + thin, mid - way * 4, cx + base * .5, edge, cx + base, root)
-        ..close();
-      path = Path.combine(PathOperation.union, path, thread);
-    }
+    _body = RRect.fromRectAndRadius(body, Radius.circular(math.min(Look.panel, body.shortestSide / 2)));
+    // (the two are one body of liquid until the thread between them breaks)
+    final path = liquidOutline(_body, root, merge);
     // (what is still in the button is behind it)
     return from.isEmpty ? path : Path.combine(PathOperation.difference, path, Path()..addRRect(button));
   }
@@ -941,7 +919,7 @@ class _SquishState extends State<Squish> with SingleTickerProviderStateMixin {
       c.value = to;
       return;
     }
-    const firm = SpringDescription(mass: 1, stiffness: 520, damping: 26), loose = SpringDescription(mass: 1, stiffness: 420, damping: 14);
+    final firm = SpringDescription(mass: 1, stiffness: 520, damping: Liquid.settle(520, 26)), loose = SpringDescription(mass: 1, stiffness: 420, damping: Liquid.settle(420, 14));
     c.animateWith(SpringSimulation(widget.scale < 1 ? firm : loose, c.value, to, c.velocity));
   }
 
@@ -969,24 +947,160 @@ class _SquishState extends State<Squish> with SingleTickerProviderStateMixin {
   }
 }
 
-/// The package's switch: it lifts into a lens under the finger and can be dragged. The control
-/// round it owns the focus.
-class LiquidSwitch extends StatelessWidget {
+/// A switch whose knob is a white bead at rest and a clear drop, larger than the switch, while it is
+/// held or on its way over: it bends the track under it. It can be dragged. The control round it
+/// owns the focus.
+class LiquidSwitch extends StatefulWidget {
   const LiquidSwitch({super.key, required this.value, required this.onChanged, this.color});
   final bool value;
   final ValueChanged<bool>? onChanged;
   final Color? color;
 
+  static const size = Size(58, 28);
+
   @override
-  Widget build(BuildContext context) => ExcludeFocus(
-    child: lgw.GlassSwitch(
-      value: value,
-      onChanged: onChanged,
-      activeColor: color ?? VyseColors.accent,
-      inactiveColor: VyseColors.ink.withValues(alpha: .16),
-      width: 58,
-    ),
-  );
+  State<LiquidSwitch> createState() => _LiquidSwitchState();
+}
+
+class _LiquidSwitchState extends State<LiquidSwitch> with TickerProviderStateMixin {
+  late final _at = AnimationController.unbounded(vsync: this, value: widget.value ? 1 : 0);
+  late final _held = AnimationController(vsync: this, duration: const Duration(milliseconds: 160), reverseDuration: const Duration(milliseconds: 380));
+  static const _knob = Size(35, 22), _run = 58.0 - 35 - 6;
+  bool _down = false, _dragged = false;
+
+  @override
+  void didUpdateWidget(LiquidSwitch old) {
+    super.didUpdateWidget(old);
+    if (old.value != widget.value) _go(widget.value);
+  }
+
+  void _go(bool on) {
+    final to = on ? 1.0 : 0.0;
+    if (Liquid.still(context)) {
+      _at.value = to;
+      return;
+    }
+    if (!_down) _held.forward().whenComplete(_rest);
+    _at.animateWith(SpringSimulation(SpringDescription(mass: 1, stiffness: 260, damping: Liquid.settle(260, 24)), _at.value, to, 0));
+  }
+
+  void _rest() {
+    if (mounted && !_down) _held.reverse();
+  }
+
+  void _press(bool down) {
+    _down = down;
+    if (Liquid.still(context)) return;
+    down ? _held.forward() : _held.forward().whenComplete(_rest);
+  }
+
+  void _let() {
+    final on = _at.value > .5;
+    _press(false);
+    _dragged = false;
+    if (on != widget.value) widget.onChanged?.call(on);
+    // (whoever owns the value may have kept it)
+    _go(on == widget.value ? on : !widget.value);
+  }
+
+  @override
+  void dispose() {
+    _at.dispose();
+    _held.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final live = widget.onChanged != null, on = widget.color ?? VyseColors.accent;
+    return Semantics(
+      toggled: widget.value,
+      enabled: live,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapDown: live ? (_) => _press(true) : null,
+        onTapCancel: live
+            ? () {
+                if (!_dragged) _press(false);
+              }
+            : null,
+        onTap: live
+            ? () {
+                _press(false);
+                widget.onChanged!(!widget.value);
+              }
+            : null,
+        onHorizontalDragStart: live
+            ? (_) {
+                _dragged = true;
+                _press(true);
+              }
+            : null,
+        onHorizontalDragUpdate: live ? (d) => _at.value = (_at.value + d.delta.dx / _run).clamp(0.0, 1.0) : null,
+        onHorizontalDragEnd: live ? (_) => _let() : null,
+        onHorizontalDragCancel: live ? _let : null,
+        child: Opacity(
+          opacity: live ? 1 : .45,
+          child: SizedBox.fromSize(
+            size: LiquidSwitch.size,
+            child: AnimatedBuilder(
+              animation: Listenable.merge([_at, _held, LiquidLens.changes]),
+              builder: (context, _) {
+                final held = Curves.easeOut.transform(_held.value), at = _at.value;
+                final fast = (_at.velocity.abs() * .012).clamp(0.0, .12) * held;
+                final knob = Rect.fromCenter(
+                  center: Offset(3 + _knob.width / 2 + _run * at, LiquidSwitch.size.height / 2),
+                  width: (_knob.width + 15 * held) * (1 + fast),
+                  height: (_knob.height + 14 * held) * (1 - fast),
+                );
+                return Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Positioned.fill(child: CustomPaint(painter: _SwitchPainter(knob, held, at.clamp(0.0, 1.0), on, !LiquidLens.painted))),
+                    if (held > 0) Positioned.fill(child: IgnorePointer(child: LiquidDrop(radius: 999, body: knob, clear: true, dark: true, shown: held, seen: 1.3))),
+                  ],
+                );
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SwitchPainter extends CustomPainter {
+  _SwitchPainter(this.knob, this.held, this.at, this.on, this.lens);
+  final Rect knob;
+  final double held, at;
+  final Color on;
+  final bool lens;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final track = RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(size.height / 2));
+    canvas.drawRRect(track, Paint()..color = Color.lerp(VyseColors.ink.withValues(alpha: .16), on, at)!);
+    _bead(canvas, knob, held, lens);
+  }
+
+  @override
+  bool shouldRepaint(_SwitchPainter old) => old.knob != knob || old.held != held || old.at != at || old.on != on || old.lens != lens;
+}
+
+/// A white bead that clears as it is [held]: into the lens laid over it, or into painted glass.
+void _bead(Canvas canvas, Rect r, double held, bool lens) {
+  final bead = RRect.fromRectAndRadius(r, Radius.circular(r.height / 2));
+  if (!lens || held < 1) {
+    canvas.drawRRect(
+      bead.shift(const Offset(0, 1)),
+      Paint()
+        ..color = const Color(0xFF000000).withValues(alpha: .25 * (1 - held))
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.5),
+    );
+  }
+  final left = lens ? 1 - held : 1 - .7 * held;
+  if (left > 0) canvas.drawRRect(bead, Paint()..color = Colors.white.withValues(alpha: left));
+  if (!lens) Liquid.light(canvas, bead, strength: .4 + .6 * held, onLight: false);
 }
 
 /// [Switch].
@@ -1000,7 +1114,12 @@ class VyseSwitch extends StatelessWidget {
   Widget build(BuildContext context) => Liquid.on
       ? Padding(
           padding: const EdgeInsets.symmetric(vertical: 8),
-          child: LiquidSwitch(value: value, onChanged: onChanged, color: activeThumbColor),
+          // (it owns the focus, as the plain one does its own)
+          child: Pressable(
+            onTap: onChanged == null ? null : () => onChanged!(!value),
+            focusRadius: 14,
+            builder: (context, _, _) => LiquidSwitch(value: value, onChanged: onChanged, color: activeThumbColor),
+          ),
         )
       : Switch(value: value, activeThumbColor: activeThumbColor, onChanged: onChanged);
 }
@@ -1049,16 +1168,31 @@ class VyseSlider extends StatelessWidget {
     );
     if (!Liquid.on) return slider;
     final theme = SliderTheme.of(context);
-    return SliderTheme(
-      data: theme.copyWith(trackHeight: math.max(theme.trackHeight ?? 4, 5), thumbShape: const LiquidThumb(), overlayShape: SliderComponentShape.noOverlay),
-      child: slider,
+    final ride = LiquidRide();
+    return Stack(
+      clipBehavior: Clip.none,
+      fit: StackFit.passthrough,
+      children: [
+        SliderTheme(
+          data: theme.copyWith(trackHeight: math.max(theme.trackHeight ?? 4, 5), thumbShape: LiquidThumb(ride: ride), overlayShape: SliderComponentShape.noOverlay),
+          child: slider,
+        ),
+        Positioned.fill(child: IgnorePointer(child: LiquidDrop(radius: 999, clear: true, dark: true, follow: () => ride.at))),
+      ],
     );
   }
 }
 
-/// A slider's thumb: a white bead at rest, a clear lens, larger, while it is held.
+/// Where a slider's thumb was last painted, while it is held.
+class LiquidRide {
+  Rect? at;
+}
+
+/// A slider's thumb: a white bead at rest, a clear drop, larger, while it is held. With a [ride]
+/// the lens laid over the slider draws the drop; else (over a video) it is painted.
 class LiquidThumb extends SliderComponentShape {
-  const LiquidThumb();
+  const LiquidThumb({this.ride});
+  final LiquidRide? ride;
 
   @override
   Size getPreferredSize(bool isEnabled, bool isDiscrete) => const Size(24, 16);
@@ -1079,17 +1213,10 @@ class LiquidThumb extends SliderComponentShape {
     required Size sizeWithOverflow,
   }) {
     final held = activationAnimation.value;
-    final w = 22 + 12 * held, h = 15 + 9 * held;
-    final bead = RRect.fromRectAndRadius(Rect.fromCenter(center: center, width: w, height: h), Radius.circular(h / 2));
-    final canvas = context.canvas;
-    canvas.drawRRect(
-      bead.shift(const Offset(0, 1)),
-      Paint()
-        ..color = const Color(0x40000000)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.5),
-    );
-    canvas.drawRRect(bead, Paint()..color = Colors.white.withValues(alpha: 1 - .7 * held));
-    Liquid.light(canvas, bead, strength: .4 + .6 * held, onLight: false);
+    final r = Rect.fromCenter(center: center, width: 22 + 18 * held, height: 15 + 13 * held);
+    final lens = ride != null && !LiquidLens.painted;
+    ride?.at = held > 0 ? r : null;
+    _bead(context.canvas, r, held, lens);
   }
 }
 
@@ -1099,7 +1226,7 @@ class LiquidThumb extends SliderComponentShape {
 /// flows to the next when that changes, its front ahead of its back. Each choice is a
 /// [LiquidSpot]. Nothing at all while the look is off.
 class LiquidTrack extends StatefulWidget {
-  const LiquidTrack({super.key, required this.selected, required this.child, this.inset = EdgeInsets.zero, this.radius = 999, this.color, this.onDark = false});
+  const LiquidTrack({super.key, required this.selected, required this.child, this.inset = EdgeInsets.zero, this.radius = 999, this.color, this.onDark = false, this.overVideo = false, this.lit, this.onPick, this.onHeld, this.anywhere = true});
   final Object? selected;
   final Widget child;
 
@@ -1111,11 +1238,34 @@ class LiquidTrack extends StatefulWidget {
   /// Over a picture, whatever the app's colours.
   final bool onDark;
 
+  /// Over a video, which no lens can see: paint only.
+  final bool overVideo;
+
+  /// A bar of tabs: the same choices once more, all of them lit, to look at only. They are seen
+  /// through the drop as it goes over them ([LiquidTrack.moving] tells the ones under it to be
+  /// plain meanwhile), and at rest the drop is a darker place in the glass.
+  final Widget? lit;
+
+  /// The drop can be taken by the finger and let go over another choice, which this is told of.
+  final ValueChanged<Object?>? onPick;
+
+  /// The finger has the drop, or has let go of it.
+  final ValueChanged<bool>? onHeld;
+
+  /// The drag may start anywhere, not only on the drop (nothing here scrolls sideways).
+  final bool anywhere;
+
+  /// Whether the drop is on its way over the choices round [context]; null: no bar of tabs.
+  static ValueNotifier<bool>? moving(BuildContext context) {
+    final s = context.dependOnInheritedWidgetOfExactType<_Spots>()?.state;
+    return s?.widget.lit == null ? null : s!._moving;
+  }
+
   @override
   State<LiquidTrack> createState() => _LiquidTrackState();
 }
 
-class _LiquidTrackState extends State<LiquidTrack> with SingleTickerProviderStateMixin {
+class _LiquidTrackState extends State<LiquidTrack> with TickerProviderStateMixin {
   late final _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 620), value: 1);
   final _spots = <Object?, BuildContext>{};
   final _key = GlobalKey();
@@ -1124,21 +1274,130 @@ class _LiquidTrackState extends State<LiquidTrack> with SingleTickerProviderStat
   /// there, even out of the middle of another move. Null: there was none.
   Rect? _last, _start;
 
+  // ── a bar of tabs: the finger has the drop ──
+  final _moving = ValueNotifier(false);
+  late final _pull = createTicker(_drawn);
+  final _tick = ChangeNotifier();
+  Duration _then = Duration.zero;
+
+  /// Where the finger is, where the drop's tail is (null: nobody holds it), and how far it has
+  /// come up.
+  double? _finger, _tail;
+  double _up = 0;
+  bool _let = false;
+
+  void _drawn(Duration now) {
+    final dt = math.min(.05, (now - _then).inMicroseconds / 1e6);
+    _then = now;
+    _tail = _tail! + (_finger! - _tail!) * (1 - math.exp(-dt * 16));
+    _up = math.min(1, _up + dt * 8);
+    _again();
+  }
+
+  void _again() {
+    // ignore: invalid_use_of_protected_member, invalid_use_of_visible_for_testing_member
+    _tick.notifyListeners();
+  }
+
+  bool _onDrop(Offset global) {
+    if (widget.anywhere) return true;
+    final me = _key.currentContext?.findRenderObject(), at = _rect(widget.selected);
+    return me is RenderBox && at != null && at.contains(me.globalToLocal(global));
+  }
+
+  void _take(DragStartDetails d) {
+    final at = _last ?? _rect(widget.selected);
+    _finger = d.localPosition.dx;
+    _tail = at?.center.dx ?? _finger;
+    _up = 0;
+    _then = Duration.zero;
+    _c.stop();
+    _moving.value = true;
+    widget.onHeld?.call(true);
+    _pull
+      ..stop()
+      ..start();
+    setState(() {});
+  }
+
+  void _drop({bool pick = true}) {
+    final x = _finger;
+    if (x == null) return;
+    _pull.stop();
+    _finger = _tail = null;
+    _start = _last;
+    _let = _up > .5;
+    widget.onHeld?.call(false);
+    if (_start == null || Liquid.still(context)) {
+      _c.value = 1;
+      _moving.value = false;
+    } else {
+      _go();
+    }
+    setState(() {});
+    if (!pick) return;
+    Object? near;
+    var least = double.infinity;
+    for (final id in _spots.keys) {
+      final r = _rect(id);
+      if (r == null || (r.center.dx - x).abs() >= least) continue;
+      (near, least) = (id, (r.center.dx - x).abs());
+    }
+    if (near != null && near != widget.selected) widget.onPick?.call(near);
+  }
+
+  /// Off from where it is to the choice.
+  void _go() {
+    _c.duration = Liquid.time(620);
+    _c.forward(from: 0);
+    _moving.value = widget.lit != null && _start != null;
+  }
+
+  /// Under the finger: as large as the choices it is between, its tail a little behind.
+  Rect? get _heldAt {
+    final x = _finger, tail = _tail;
+    final box = _key.currentContext?.findRenderObject();
+    if (x == null || tail == null || box is! RenderBox || !box.hasSize) return null;
+    final one = _rect(widget.selected) ?? _spots.keys.map(_rect).nonNulls.firstOrNull;
+    if (one == null) return null;
+    final half = one.width / 2, most = box.size.width - half;
+    final head = most < half ? x : x.clamp(half, most), end = most < half ? tail : tail.clamp(half, most);
+    final long = (head - end).abs().clamp(0.0, one.width * .9);
+    final lead = Rect.fromLTRB(math.min(head, end + (head - end) * .6) - half, one.top, math.max(head, end + (head - end) * .6) + half, one.bottom);
+    return Rect.fromCenter(center: lead.center, width: lead.width, height: lead.height * (1 - .1 * long / one.width));
+  }
+
   @override
   void didUpdateWidget(LiquidTrack old) {
     super.didUpdateWidget(old);
-    if (old.selected == widget.selected) return;
-    _start = _last;
+    if (old.selected == widget.selected || _finger != null) return;
+    // (let go by the finger over this one: it is already on its way)
+    if (!_c.isAnimating || _c.value > 0) {
+      _start = _last;
+      _let = false;
+    }
     if (Liquid.on && !Liquid.still(context)) {
-      _c.forward(from: 0);
+      _go();
     } else {
+      _moving.value = false;
       _c.value = 1;
     }
   }
 
   @override
+  void initState() {
+    super.initState();
+    _c.addStatusListener((s) {
+      if (s == AnimationStatus.completed && _finger == null) _moving.value = false;
+    });
+  }
+
+  @override
   void dispose() {
+    _pull.dispose();
     _c.dispose();
+    _tick.dispose();
+    _moving.dispose();
     super.dispose();
   }
 
@@ -1153,10 +1412,151 @@ class _LiquidTrackState extends State<LiquidTrack> with SingleTickerProviderStat
   @override
   Widget build(BuildContext context) {
     if (!Liquid.on) return widget.child;
-    return _Spots(
+    final lit = widget.lit, tabs = lit != null;
+    Rect? drop() {
+      final r = _last;
+      return r == null ? null : widget.inset.deflateRect(r).inflate(_swells * lifted);
+    }
+
+    final track = _Spots(
       state: this,
-      child: CustomPaint(key: _key, painter: _DropPainter(this), child: widget.child),
+      child: Stack(
+        clipBehavior: Clip.none,
+        fit: StackFit.passthrough,
+        children: [
+          CustomPaint(key: _key, painter: _DropPainter(this), child: tabs ? _Within(state: this, drop: drop, inside: false, child: widget.child) : widget.child),
+          if (tabs)
+            Positioned.fill(
+              child: IgnorePointer(
+                child: ExcludeSemantics(
+                  child: ExcludeFocus(
+                    child: ValueListenableBuilder(
+                      valueListenable: _moving,
+                      child: lit,
+                      builder: (context, on, child) => on ? _Within(state: this, drop: drop, inside: true, child: child) : const SizedBox.shrink(),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          // on its way it is a lens over the choices, larger than its place, and settles under them
+          Positioned.fill(
+            child: IgnorePointer(
+              child: AnimatedBuilder(
+                animation: Listenable.merge([_c, _tick, LiquidLens.changes]),
+                builder: (context, _) {
+                  final up = lifted;
+                  if (up <= 0) return const SizedBox.shrink();
+                  return LiquidDrop(
+                    radius: widget.radius,
+                    clear: true,
+                    dark: true,
+                    shown: up,
+                    bend: tabs ? .4 : .16,
+                    seen: .9,
+                    split: tabs ? 11 : 1,
+                    light: tabs ? .3 : 1,
+                    follow: drop,
+                  );
+                },
+              ),
+            ),
+          ),
+        ],
+      ),
     );
+    if (widget.onPick == null) return track;
+    // (for the finger alone: with keys each choice is reached by itself)
+    return RawGestureDetector(
+      excludeFromSemantics: true,
+      gestures: {
+        _DropDrag: GestureRecognizerFactoryWithHandlers<_DropDrag>(
+          _DropDrag.new,
+          (d) => d
+            ..starts = _onDrop
+            ..onStart = _take
+            ..onUpdate = ((d) => _finger = d.localPosition.dx)
+            ..onEnd = ((_) => _drop())
+            ..onCancel = () => _drop(pick: false),
+        ),
+      },
+      child: track,
+    );
+  }
+
+  /// (a tab's drop comes out over both edges of the bar)
+  double get _swells => widget.lit != null ? 9 : 6;
+
+  /// How much of a lens it is now: only between two choices.
+  double get lifted {
+    final t = _c.value;
+    if (widget.overVideo || LiquidLens.painted || Liquid.still(context)) return 0;
+    if (_finger != null) return Curves.easeOut.transform(_up);
+    if (t >= 1 || _start == null) return 0;
+    return (_let ? 1 : Curves.easeOut.transform((t / .14).clamp(0.0, 1.0))) * (1 - Curves.easeInOut.transform(((t - .5) / .45).clamp(0.0, 1.0)));
+  }
+}
+
+/// Takes the drop along, sideways, if the finger came down where it may.
+class _DropDrag extends HorizontalDragGestureRecognizer {
+  bool Function(Offset global) starts = (_) => true;
+
+  @override
+  bool isPointerAllowed(PointerEvent event) => super.isPointerAllowed(event) && (event is! PointerDownEvent || starts(event.position));
+}
+
+/// Its child inside the drop only, or everywhere but there. What answers to a touch stays as it is.
+class _Within extends SingleChildRenderObjectWidget {
+  const _Within({required this.state, required this.drop, required this.inside, super.child});
+  final _LiquidTrackState state;
+  final Rect? Function() drop;
+  final bool inside;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderWithin(this);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderWithin renderObject) => renderObject
+    ..look = this
+    ..markNeedsPaint();
+}
+
+class _RenderWithin extends RenderProxyBox {
+  _RenderWithin(this.look);
+  _Within look;
+  final _cut = LayerHandle<ClipPathLayer>();
+  late final _moves = Listenable.merge([look.state._c, look.state._tick, look.state._moving]);
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _moves.addListener(markNeedsPaint);
+  }
+
+  @override
+  void detach() {
+    _moves.removeListener(markNeedsPaint);
+    super.detach();
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final r = look.state._moving.value ? look.drop() : null;
+    if (r == null) {
+      _cut.layer = null;
+      if (!look.inside) super.paint(context, offset);
+      return;
+    }
+    final body = Path()..addRRect(RRect.fromRectAndRadius(r, Radius.circular(math.min(look.state.widget.radius, r.shortestSide / 2))));
+    final all = (Offset.zero & size).inflate(40);
+    final path = look.inside ? body : Path.combine(PathOperation.difference, Path()..addRect(all), body);
+    _cut.layer = context.pushClipPath(needsCompositing, offset, all, path, super.paint, oldLayer: _cut.layer);
+  }
+
+  @override
+  void dispose() {
+    _cut.layer = null;
+    super.dispose();
   }
 }
 
@@ -1215,7 +1615,7 @@ class _LiquidSpotState extends State<LiquidSpot> {
 }
 
 class _DropPainter extends CustomPainter {
-  _DropPainter(this.s) : super(repaint: s._c);
+  _DropPainter(this.s) : super(repaint: Listenable.merge([s._c, s._tick, Liquid.tuned]));
   final _LiquidTrackState s;
 
   @override
@@ -1224,6 +1624,10 @@ class _DropPainter extends CustomPainter {
     final t = s._c.value;
     final from = t < 1 ? s._start : null;
     var strength = 1.0;
+    if (s._heldAt case final held?) {
+      s._last = held;
+      return _draw(canvas, held, 1 - s.lifted);
+    }
     final to = s._rect(w.selected);
     if (to == null) {
       // nothing picked any more: it draws itself together and is gone
@@ -1254,7 +1658,7 @@ class _DropPainter extends CustomPainter {
       r = Rect.fromCenter(center: to.center, width: to.width * (.45 + .55 * come), height: to.height * (.6 + .4 * come));
     }
     s._last = r;
-    _draw(canvas, r, strength);
+    _draw(canvas, r, strength * (1 - s.lifted));
   }
 
   void _draw(Canvas canvas, Rect r, double strength) {
@@ -1263,9 +1667,9 @@ class _DropPainter extends CustomPainter {
     if (r.width <= 0 || r.height <= 0) return;
     final drop = RRect.fromRectAndRadius(r, Radius.circular(math.min(w.radius, r.shortestSide / 2)));
     final day = VyseColors.light && !w.onDark;
-    final fill = w.color ?? Colors.white.withValues(alpha: day ? .75 : .17);
+    final fill = w.color ?? (w.lit != null ? Colors.black.withValues(alpha: day ? .08 : .3) : null) ?? Colors.white.withValues(alpha: day ? .75 : .17);
     canvas.drawRRect(drop, Paint()..color = fill.withValues(alpha: fill.a * strength));
-    Liquid.light(canvas, drop.deflate(.5), strength: strength, onLight: day);
+    if (w.lit == null) Liquid.light(canvas, drop.deflate(.5), strength: strength, onLight: day);
   }
 
   @override

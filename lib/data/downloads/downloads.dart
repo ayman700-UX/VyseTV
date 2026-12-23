@@ -122,7 +122,9 @@ class DownloadItem {
   final String title;
   final String detail;
   final String? poster;
-  final DownloadKind kind;
+
+  /// A link filed as a file that turns out to be an HLS playlist becomes [DownloadKind.hls].
+  DownloadKind kind;
   final String url;
   final Map<String, String> headers;
   final bool exactHeaders;
@@ -134,7 +136,7 @@ class DownloadItem {
   final String? subtitleLanguage;
 
   /// The finished file, or for an HLS stream or a manga chapter its folder.
-  final String path;
+  String path;
   final DateTime added;
 
   /// What else its kind keeps (a manga chapter: `series` (id, title, url, cover, type),
@@ -795,6 +797,16 @@ class Downloads extends ChangeNotifier {
   }
 
   Future<void> _file(DownloadItem d, _Job job, {String? overrideUrl, Map<String, String>? overrideHeaders}) async {
+    try {
+      await _fileOnce(d, job, overrideUrl: overrideUrl, overrideHeaders: overrideHeaders);
+    } on _IsPlaylist {
+      if (job.stopped) return;
+      await _becomeHls(d, File('${d.path}.part'));
+      await _hls(d, job);
+    }
+  }
+
+  Future<void> _fileOnce(DownloadItem d, _Job job, {String? overrideUrl, Map<String, String>? overrideHeaders}) async {
     final torrent = d.kind == DownloadKind.torrent;
     final url = overrideUrl ??
         (torrent ? await Torrents.holdForDownload(d.torrentHash!, d.torrentFile!, trackers: d.trackers, title: d.torrentTitle) : d.url);
@@ -833,9 +845,22 @@ class Downloads extends ChangeNotifier {
         throw HttpException('HTTP ${res.statusCode}');
       }
       final type = (res.headers.contentType?.mimeType ?? '').toLowerCase();
-      if (type.contains('mpegurl') || type == 'text/html') {
+      if (type == 'text/html') {
         await res.drain<void>().catchError((Object _) {});
         throw const DownloadRefused("This link isn't a video file. Pick another source and try again.");
+      }
+      // a stream's playlist at an address that doesn't say so (some addons' hardsub links):
+      // known by its type, or by what it starts with
+      final body = StreamIterator<List<int>>(res.timeout(Duration(minutes: torrent ? 10 : 2)));
+      var playlist = type.contains('mpegurl');
+      List<int>? first;
+      if (!playlist && !torrent && have == 0 && await body.moveNext()) {
+        first = body.current;
+        playlist = _startsAsPlaylist(first);
+      }
+      if (playlist) {
+        await body.cancel();
+        throw const _IsPlaylist();
       }
       final whole = RegExp(r'/(\d+)$').firstMatch(res.headers.value(HttpHeaders.contentRangeHeader) ?? '')?[1];
       d
@@ -845,7 +870,9 @@ class Downloads extends ChangeNotifier {
       var unflushed = 0;
       try {
         // a slow swarm can leave a torrent's file waiting on pieces for a long while
-        await for (final chunk in res.timeout(Duration(minutes: torrent ? 10 : 2))) {
+        while (first != null || await body.moveNext()) {
+          final chunk = first ?? body.current;
+          first = null;
           if (job.stopped) break;
           sink.add(chunk);
           d.received += chunk.length;
@@ -867,6 +894,30 @@ class Downloads extends ChangeNotifier {
       client.close(force: true);
       job.client = null;
     }
+  }
+
+  static bool _startsAsPlaylist(List<int> head) {
+    var i = 0;
+    if (head.length >= 3 && head[0] == 0xEF && head[1] == 0xBB && head[2] == 0xBF) i = 3; // a byte-order mark
+    while (i < head.length && (head[i] == 0x20 || head[i] == 0x09 || head[i] == 0x0D || head[i] == 0x0A)) {
+      i++;
+    }
+    const tag = '#EXTM3U';
+    if (head.length - i < tag.length) return false;
+    return String.fromCharCodes(head.sublist(i, i + tag.length)) == tag;
+  }
+
+  /// [d], filed as a file, is an HLS stream: it gets a folder of its own and is saved as one.
+  Future<void> _becomeHls(DownloadItem d, File part) async {
+    if (await part.exists()) await part.delete().catchError((Object _) => part);
+    final file = File(d.path);
+    final name = d.path.split(Platform.pathSeparator).last.replaceFirst(RegExp(r'\.[A-Za-z0-9]{2,4}$'), '');
+    d
+      ..kind = DownloadKind.hls
+      ..path = await _free(file.parent, name, null)
+      ..received = 0
+      ..total = 0;
+    _changed(save: true);
   }
 
   // ── an HLS stream ──
@@ -1175,4 +1226,9 @@ class _HlsPlan {
 
 extension _Let<T extends Object> on T {
   R let<R>(R Function(T) f) => f(this);
+}
+
+/// A link filed as a file answered with an HLS playlist.
+class _IsPlaylist implements Exception {
+  const _IsPlaylist();
 }

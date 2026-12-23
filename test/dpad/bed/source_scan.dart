@@ -30,6 +30,7 @@ const _phases = <(String, int)>[
   ('lib/widgets/cover_deck.dart', 2),
   ('lib/widgets/browse_bar.dart', 2),
   ('lib/widgets/liquid.dart', 2),
+  ('lib/widgets/liquid_lens.dart', 2),
   ('lib/widgets/liquid_notice.dart', 2),
   ('lib/screens/home/continue_watching.dart', 2),
   ('lib/screens/home/up_next.dart', 2), // (no controls: what Continue watching's Up next cards show)
@@ -81,6 +82,7 @@ const _phases = <(String, int)>[
   ('lib/screens/manga/', 7),
   ('lib/screens/audiobooks/', 7),
   ('lib/screens/profile/profile_page.dart', 8),
+  ('lib/screens/profile/liquid_glass_settings.dart', 8),
   ('lib/screens/profile/avatar_picker.dart', 8),
   ('lib/screens/profile/phone_edit_dialog.dart', 8),
   ('lib/screens/profile/recent_playbacks.dart', 8),

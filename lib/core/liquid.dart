@@ -23,86 +23,143 @@ abstract final class Liquid {
   /// Whether this device has the choice at all.
   static bool get offered => !PlatformDetector.isTV();
 
-  /// Painted glass instead of live, everywhere. Live glass is the page behind it drawn again,
-  /// blurred and bent, for every frame anything moves: a phone scrolling under a glass navbar
-  /// did that a hundred times a second and could not keep up (the user's, 2026-12-20). So a
-  /// phone or a tablet has none, and its controls have one line of light, not four gradients.
-  /// Also the weakest computers.
-  static bool get paintedOnly => handheld || DevicePerformance.isReduced;
+  /// Painted glass instead of live: only the weakest devices (2 GB of memory or less). Every other
+  /// phone gets the lens, one small shader (widgets/liquid_lens.dart), and paint only if it turns
+  /// out not to keep up.
+  /// Chosen in Settings, whatever is chosen holds.
+  static bool get paintedOnly => switch (AppSettings.glassQuality.value) {
+    'auto' => DevicePerformance.isReduced,
+    'painted' => true,
+    _ => false,
+  };
+
+  /// Asked for better than it comes: the small controls of a phone get their whole light too.
+  static bool get fine => const ['high', 'ultra'].contains(AppSettings.glassQuality.value);
+
+  // ── What is set in Settings > Appearance > Liquid Glass ──
+
+  /// Any of it changed: what draws glass draws itself again.
+  static final ChangeNotifier tuned = _Tuned();
+
+  /// [s] as a factor: 1 is as it comes.
+  static double of(Setting<int> s) => s.value / 100;
+
+  /// How long something takes at the chosen speed.
+  static Duration time(int ms) => Duration(milliseconds: (ms / math.max(.25, of(AppSettings.glassSpeed))).round());
+
+  /// A spring as lively as chosen: at 0 it stops where it should, without passing it.
+  static SpringCurve springy(double damping, double waves) {
+    final b = of(AppSettings.glassBounce);
+    if (b == 1) return SpringCurve(damping: damping, waves: waves);
+    return b < 1
+        ? SpringCurve(damping: damping, waves: lerpDouble(math.min(.25, waves), waves, b)!)
+        : SpringCurve(damping: damping * lerpDouble(1, .62, b - 1)!, waves: waves * lerpDouble(1, 1.15, b - 1)!);
+  }
+
+  /// The same for one that is let go: how much of its [damping] is left ([stiffness], of mass 1).
+  static double settle(double stiffness, double damping) {
+    final b = of(AppSettings.glassBounce);
+    return b < 1 ? lerpDouble(math.max(damping, 2 * math.sqrt(stiffness)), damping, b)! : damping * lerpDouble(1, .55, b - 1)!;
+  }
+
+  /// The colour put in the glass, as strong as chosen; null: none.
+  static Color? get stain {
+    final v = AppSettings.glassColour.value, much = of(AppSettings.glassColourAmount).clamp(0.0, 1.0);
+    if (v.isEmpty || much == 0) return null;
+    final rgb = v == 'accent' ? VyseColors.accent : Color(0xFF000000 | (int.tryParse(v, radix: 16) ?? 0xFFFFFF));
+    return rgb.withValues(alpha: much * .7);
+  }
+
+  static Color _stained(Color c) {
+    final s = stain, k = of(AppSettings.glassBright);
+    if (k != 1) c = Color.from(alpha: c.a, red: (c.r * k).clamp(0, 1), green: (c.g * k).clamp(0, 1), blue: (c.b * k).clamp(0, 1));
+    return s == null ? c : Color.lerp(c, s.withValues(alpha: c.a), s.a)!;
+  }
+
+  /// Which way the light comes from.
+  static Offset get lightFrom {
+    final a = AppSettings.glassAngle.value * math.pi / 180;
+    return Offset(math.sin(a), -math.cos(a));
+  }
+
+  /// A phone or a tablet: its small controls have one line of light, not a gradient each.
   static bool get handheld => defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS;
 
   /// Nothing stretches or springs: the system asks for less motion.
   static bool still(BuildContext context) => Lean.on || (MediaQuery.maybeDisableAnimationsOf(context) ?? false);
 
   // ── Springs ──
-  static const Curve spring = SpringCurve(damping: 6.2, waves: 1.55);
-  static const Curve softSpring = SpringCurve(damping: 7.5, waves: 1.1);
+  static Curve get spring => springy(6.2, 1.55);
+  static Curve get softSpring => springy(7.5, 1.1);
 
-  /// Smoked glass over a dark page, milk glass over a light one; over a picture always smoked.
-  static Color tint({bool dark = false, required double alpha}) =>
-      (VyseColors.light && !dark ? const Color(0xFFF7F7FA) : const Color(0xFF131316)).withValues(alpha: alpha);
+  /// Painted glass: light grey over a dark page, white over a light one, the page showing a little.
+  static Color paint({required bool day, double dense = .5}) =>
+      _stained(day ? const Color(0xFFF9FAFC) : const Color(0xFF3B3F47)).withValues(alpha: lerpDouble(.86, .95, dense)!);
 
-  /// The light on a piece of glass: a sheen falling from its top, and a rim that is brightest
-  /// where the light strikes (top left) and where it leaves (bottom right).
+  /// Glass over a video, which nothing can see through to: clear, with a little light in it.
+  static Color overVideo(double alpha) => _stained(const Color(0xFF35383F)).withValues(alpha: math.min(1, alpha * of(AppSettings.glassVideo)));
+
+  /// The light on a piece of glass: a hair of it along the edge, bright where it strikes (top
+  /// left) and where it leaves (bottom right), next to none between. Never an outline.
   static void light(Canvas canvas, RRect shape, {double strength = 1, bool? onLight}) {
     if (strength <= 0 || shape.width < 2 || shape.height < 2) return;
-    lightPath(canvas, Path()..addRRect(shape), shape.outerRect, strength: strength, onLight: onLight, inner: shape.deflate(1));
+    lightPath(canvas, Path()..addRRect(shape), shape.outerRect, strength: strength, onLight: onLight);
   }
 
-  static void lightPath(Canvas canvas, Path path, Rect box, {double strength = 1, bool? onLight, RRect? inner}) {
+  /// What a piece of glass keeps from the page round it: a soft shade a little below, and nothing
+  /// under the glass itself, which would show through.
+  static void shadow(Canvas canvas, Path shape, {double strength = 1}) {
+    if (strength <= 0) return;
+    final box = shape.getBounds();
+    canvas
+      ..save()
+      ..clipPath(Path.combine(PathOperation.difference, Path()..addRect(box.inflate(48)), shape))
+      ..drawPath(
+        shape.shift(const Offset(0, 5)),
+        Paint()
+          ..color = const Color(0xFF000000).withValues(alpha: (VyseColors.light ? .16 : .3) * strength)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 11),
+      )
+      ..restore();
+  }
+
+  static void lightPath(Canvas canvas, Path path, Rect box, {double strength = 1, bool? onLight}) {
     final day = onLight ?? VyseColors.light;
-    final k = strength.clamp(0.0, 1.0);
-    final near = math.min(.5, 34 / box.height);
-    Color w(double a) => const Color(0xFFFFFFFF).withValues(alpha: a * k);
-    canvas.drawPath(
-      path,
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: day ? [w(.55), w(.12), w(.12), w(.24)] : [w(.13), w(.02), w(.02), w(.06)],
-          // (the sheen lies along the edges: on a tall pane it does not run down the middle)
-          stops: [0, near, 1 - near * .6, 1],
-        ).createShader(box),
-    );
-    // (the same slant whatever the shape: light comes from one place)
-    final reach = math.min(box.width, box.height * 4) / 2;
-    final rim = LinearGradient(
-      begin: Alignment.topLeft,
-      end: Alignment.bottomRight,
-      colors: day ? [w(1), w(.55), w(.35), w(.95)] : [w(.72), w(.2), w(.1), w(.46)],
-      stops: const [0, .34, .66, 1],
-    ).createShader(Rect.fromCenter(center: box.center, width: reach * 2, height: box.height));
+    final k = strength.clamp(0.0, 1.0), lit = of(AppSettings.glassLight), round = of(AppSettings.glassRound);
+    if (k == 0 || box.isEmpty) return;
+    Color w(double a, [double much = 1]) => const Color(0xFFFFFFFF).withValues(alpha: math.min(1, a * lit * much) * k);
+    final from = lightFrom, far = math.max(from.dx.abs(), from.dy.abs());
+    final begin = AppSettings.glassAngle.value == AppSettings.glassAngle.fallback ? Alignment.topLeft : Alignment(from.dx / far, from.dy / far);
     if (day) {
+      // (white light on a white page needs something to stand against)
       canvas.drawPath(
         path,
         Paint()
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.6
-          ..color = const Color(0xFF1B2233).withValues(alpha: .11 * k),
+          ..strokeWidth = 1.2
+          ..color = const Color(0xFF1B2233).withValues(alpha: .1 * k),
       );
     }
-    final soft = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.4
-      ..shader = LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        colors: [w(day ? .4 : .16), w(0), w(0), w(day ? .25 : .1)],
-        stops: [0, near, 1 - near * .7, 1],
-      ).createShader(box);
-    if (inner != null) {
-      canvas.drawRRect(inner.deflate(.6), soft);
-    } else {
-      canvas.drawPath(path, soft);
-    }
+    // (over the whole of it: the long sides of a rail or a bar are between the two lights)
     canvas.drawPath(
       path,
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1
-        ..shader = rim,
+        ..strokeWidth = 1.1
+        ..shader = LinearGradient(
+          begin: begin,
+          end: -begin,
+          colors: day ? [w(1), w(.5, round), w(.2, round), w(.5, round), w(.9)] : [w(.55), w(.13, round), w(.04, round), w(.1, round), w(.36)],
+          stops: const [0, .3, .5, .7, 1],
+        ).createShader(box),
     );
+  }
+}
+
+/// Tells of any change to the glass, with one listener on the settings for all there is of it.
+class _Tuned extends ChangeNotifier {
+  _Tuned() {
+    Listenable.merge([...AppSettings.glassLook, AppSettings.glassQuality, AppSettings.glassKeep, AppSettings.themeId]).addListener(notifyListeners);
   }
 }
 
@@ -156,12 +213,20 @@ class LiquidDecoration extends BoxDecoration {
   };
 
   @override
-  BoxPainter createBoxPainter([VoidCallback? onChanged]) => _LiquidPainter(this);
+  BoxPainter createBoxPainter([VoidCallback? onChanged]) => _LiquidPainter(this, onChanged);
 }
 
 class _LiquidPainter extends BoxPainter {
-  _LiquidPainter(this.box);
+  _LiquidPainter(this.box, super.onChanged) {
+    if (onChanged case final again?) Liquid.tuned.addListener(again);
+  }
   final LiquidDecoration box;
+
+  @override
+  void dispose() {
+    if (onChanged case final again?) Liquid.tuned.removeListener(again);
+    super.dispose();
+  }
 
   @override
   void paint(Canvas canvas, Offset offset, ImageConfiguration configuration) {
@@ -177,13 +242,13 @@ class _LiquidPainter extends BoxPainter {
     if (shape.tlRadiusX < 1 && shape.brRadiusX < 1 && shape.trRadiusX < 1 && shape.blRadiusX < 1) return;
     // (a white fill means dark surroundings: it is the page's ink)
     final onLight = VyseColors.light && fill.computeLuminance() < .5;
-    if (Liquid.handheld) {
+    if (Liquid.handheld && !Liquid.fine) {
       if (fill.a >= .9) return;
       canvas.drawRRect(
         shape.deflate(.5),
         Paint()
           ..style = PaintingStyle.stroke
-          ..color = (onLight ? const Color(0x141B2233) : const Color(0x24FFFFFF)).withValues(alpha: (onLight ? .08 : .14) * math.min(1, fill.a / .07)),
+          ..color = (onLight ? const Color(0x141B2233) : const Color(0x24FFFFFF)).withValues(alpha: math.min(1, (onLight ? .08 : .14) * math.min(1, fill.a / .07) * Liquid.of(AppSettings.glassLight))),
       );
       return;
     }

@@ -73,6 +73,40 @@ class AppSettings {
   /// Liquid Glass over whichever style is picked (core/liquid.dart). Never drawn on a TV.
   static final liquidGlass = Setting<bool>('look.liquid', false);
 
+  /// Settings > Appearance > Liquid Glass, in percent of how VyseTV draws it (100: as it comes),
+  /// but for the light's angle: degrees, clockwise from the top.
+  static final glassBlur = Setting<int>('look.glass.blur', 100);
+  static final glassPanelBlur = Setting<int>('look.glass.panelBlur', 100);
+  static final glassBend = Setting<int>('look.glass.bend', 100);
+  static final glassEdge = Setting<int>('look.glass.edge', 100);
+  static final glassSplit = Setting<int>('look.glass.split', 100);
+  static final glassZoom = Setting<int>('look.glass.zoom', 100);
+  static final glassLight = Setting<int>('look.glass.light', 100);
+  static final glassRound = Setting<int>('look.glass.round', 100);
+  static final glassAngle = Setting<int>('look.glass.angle', 330);
+  static final glassTint = Setting<int>('look.glass.tint', 100);
+  static final glassBright = Setting<int>('look.glass.bright', 100);
+  static final glassRich = Setting<int>('look.glass.rich', 100);
+  static final glassVideo = Setting<int>('look.glass.video', 100);
+  static final glassSpeed = Setting<int>('look.glass.speed', 100);
+  static final glassBounce = Setting<int>('look.glass.bounce', 100);
+
+  /// A colour in the glass: '' none, 'accent', or six hex digits; and how much of it.
+  static final glassColour = Setting<String>('look.glass.colour', '');
+  static final glassColourAmount = Setting<int>('look.glass.colourAmount', 30);
+
+  /// How finely this device draws it: 'auto', 'painted', 'standard', 'high' or 'ultra'; and
+  /// whether it goes on when frames are late. The device's own: a strong phone's choice is not a
+  /// weak one's.
+  static final glassQuality = Setting<String>('device.glass.quality', 'auto');
+  static final glassKeep = Setting<bool>('device.glass.keep', false);
+
+  /// What the glass looks like and how it moves, wherever it is drawn.
+  static final List<Setting<Object?>> glassLook = [
+    glassBlur, glassPanelBlur, glassBend, glassEdge, glassSplit, glassZoom, glassLight, glassRound, glassAngle, glassTint, glassBright, glassRich, //
+    glassVideo, glassSpeed, glassBounce, glassColour, glassColourAmount,
+  ];
+
   /// A phone's navbar: 'slide' (every section in a bar that slides sideways) or 'more' (the
   /// first few, and the rest behind More).
   static final phoneNav = Setting<String>('look.phoneNav', 'slide');
@@ -260,6 +294,9 @@ class AppSettings {
   // (on a TV, read from across the room, they start larger; a size the user chose is kept)
   static final subtitleSize = Setting<int>('subs.size', PlatformDetector.isTV() ? 44 : 28);
   static final subtitleColor = Setting<int>('subs.color', 0xFFFFFFFF);
+  // How bright subtitles are over an HDR video, in nits (mpv's sub-hdr-peak); 0: SDR white
+  // (203 nits, mpv's own). Every colour is about as bright there, so this is what dims them.
+  static final subtitleHdrPeak = Setting<int>('subs.hdrPeak', 100);
   static final subtitleBackground = Setting<int>('subs.bg', 75);
   // How mpv/libass draws them (Settings > Subtitles). Tenths are stored as ints (25 = 2.5).
   static final subtitleFont = Setting<String>('subs.font', ''); // '' = Go Noto, bundled
@@ -406,11 +443,11 @@ class AppSettings {
   static final usageCount = Setting<bool>('device.usageCount', true);
 
   static List<Setting<Object?>> get _all => [
-        displayName, avatarUrl, avatarLabel, themeId, themeMode, themeStyle, liquidGlass, phoneNav, uiScale, navOrder, navOff,
+        displayName, avatarUrl, avatarLabel, themeId, themeMode, themeStyle, liquidGlass, ...glassLook, glassQuality, glassKeep, phoneNav, uiScale, navOrder, navOff,
         homeCards, homeCardSize, homeHero, homeCategories, homeLogos, homeNames, homeAddonRows, homePluginRows, franchise, unreleased, playerLook,
         addons, userSourcesOnly, showAdultHomeCatalogs, streamingMode, autoNext, autoplayBest, autoplayOrder, autoplayRest, hideCamStreams, autoSourceSwap, reportedBadStreams, autoSubtitles, avoidSoftwareAv1, seekSeconds, skipButtonsOff, p2pStreaming, sourceOrder, sourcesOff, sourcesAllAtOnce, trackAniList, trackAniListManga, trackRewatches, simklScrobble, simklList, simklHistory,
         traktScrobble, traktList, traktHistory, wetrakrScrobble, wetrakrList, wetrakrHistory,
-        subtitleLanguage, autoSyncSubtitles, subtitleSyncAi, subtitleSyncMemory, subtitleSize, subtitleColor,
+        subtitleLanguage, autoSyncSubtitles, subtitleSyncAi, subtitleSyncMemory, subtitleSize, subtitleColor, subtitleHdrPeak,
         subtitleBackground, subtitleFont, subtitleBold, subtitleItalic, subtitleBackColor, subtitleOutline, subtitleOutlineColor,
         subtitleShadow, subtitleShadowColor, subtitleBlur, subtitleSpacing, subtitleTop, subtitleLift, subtitleOnPicture, subtitleAss,
         audioDelayMs, audioPassthrough, audioChannels, hdrOutput, matchRefreshRate, playerEngine, mpvHandOver, tvConverter, videoDecoding, leanMotion, frameTiming, renderer, pictureShape, playSideways, autoPip, preferExternalPlayer, externalPlayerName, volumeLevelling,

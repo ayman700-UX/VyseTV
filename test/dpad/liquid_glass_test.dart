@@ -19,6 +19,7 @@ import 'package:vyse_tv/screens/shell/shell.dart';
 import 'package:vyse_tv/widgets/common.dart';
 import 'package:vyse_tv/widgets/dialogs/p2p_consent.dart';
 import 'package:vyse_tv/widgets/liquid.dart';
+import 'package:vyse_tv/widgets/liquid_lens.dart';
 
 import 'bed/phase8_pages.dart';
 import 'harness.dart';
@@ -76,6 +77,130 @@ void main() {
     expect(glass, findsNothing, reason: 'nothing of it is left');
     expect(find.byType(LiquidSwitch), findsNothing);
   }, variant: desktop);
+
+  test('a phone that keeps missing its frames gets painted glass; one bad moment does not count', () {
+    addTearDown(LiquidPace.debugReset);
+    LiquidPace.debugReset();
+    final good = List.filled(120, 6000), bad = List.filled(120, 24000);
+    LiquidPace.judge(good, 60);
+    LiquidPace.judge(bad, 60); // (a page opening)
+    LiquidPace.judge(good, 60);
+    expect(LiquidPace.slow.value, isFalse);
+    LiquidPace.judge([for (var i = 0; i < 120; i++) 12000], 120);
+    LiquidPace.judge([for (var i = 0; i < 120; i++) 12000], 120);
+    expect(LiquidPace.slow.value, isFalse, reason: 'a 120 Hz screen at 72 or more is smooth enough');
+    LiquidPace.judge(bad, 60);
+    LiquidPace.judge(bad, 60);
+    expect(LiquidPace.slow.value, isTrue);
+  });
+
+  group('its settings', () {
+    final every = [...AppSettings.glassLook, AppSettings.glassQuality, AppSettings.glassKeep];
+    tearDown(() {
+      for (final s in every) {
+        s.value = s.fallback;
+      }
+      LiquidPace.debugReset();
+    });
+
+    test('how it looks follows the person; how hard it works stays with the device', () {
+      expect(AppSettings.synced.toSet().containsAll(AppSettings.glassLook), isTrue);
+      expect(AppSettings.glassLook.every((s) => Profiles.mine(s.key)), isTrue);
+      expect(AppSettings.synced, isNot(contains(AppSettings.glassQuality)));
+      expect(AppSettings.synced, isNot(contains(AppSettings.glassKeep)));
+      expect(AppSettings.keys, containsAll([for (final s in every) s.key]));
+    });
+
+    test('bounce and speed: as it comes by default, no overshoot at 0', () {
+      double most(Curve c) => [for (var i = 0; i <= 100; i++) c.transform(i / 100)].reduce((a, b) => a > b ? a : b);
+      final plain = most(Liquid.spring);
+      expect(plain, most(const SpringCurve(damping: 6.2, waves: 1.55)));
+      expect(Liquid.time(500), const Duration(milliseconds: 500));
+      AppSettings.glassBounce.value = 0;
+      expect(most(Liquid.spring), lessThanOrEqualTo(1.0001));
+      AppSettings.glassBounce.value = 200;
+      expect(most(Liquid.spring), greaterThan(plain));
+      AppSettings.glassSpeed.value = 200;
+      expect(Liquid.time(500), const Duration(milliseconds: 250));
+    });
+
+    test('a phone told to keep the glass keeps it; a new choice gives it another chance', () async {
+      final bad = List.filled(120, 24000);
+      await LiquidLens.load();
+      AppSettings.glassKeep.value = true;
+      for (var i = 0; i < 6; i++) {
+        LiquidPace.judge(bad, 60);
+      }
+      expect(LiquidPace.slow.value, isFalse);
+      AppSettings.glassKeep.value = false;
+      LiquidPace.judge(bad, 60);
+      LiquidPace.judge(bad, 60);
+      expect(LiquidPace.slow.value, isTrue);
+      expect(LiquidLens.painted, isTrue);
+      AppSettings.glassQuality.value = 'high';
+      expect(LiquidPace.slow.value, isFalse);
+      AppSettings.glassQuality.value = 'painted';
+      expect(LiquidLens.painted, isTrue);
+    });
+
+    testWidgets('a starting look, a slider with the arrows, putting one back, and the glass in view all the way down', (t) async {
+      AppSettings.liquidGlass.set(true);
+      await openSettings(t, 'Appearance', part: 'Liquid Glass');
+      await Bed.settle(t, rounds: 3);
+      Future<void> show(Finder f) async {
+        await Scrollable.ensureVisible(t.element(f), alignment: .7);
+        await Bed.settle(t, rounds: 2);
+      }
+      await show(find.text('Frosted', skipOffstage: false));
+      await t.tap(find.text('Frosted'));
+      await Bed.settle(t, rounds: 2);
+      expect(AppSettings.glassBlur.value, 260);
+      expect((await SharedPreferences.getInstance()).getInt('look.glass.blur'), 260);
+
+      await show(find.text('Bending', skipOffstage: false));
+      await Bed.settle(t, rounds: 2);
+      final slider = find.descendant(of: find.ancestor(of: find.text('Bending'), matching: find.byType(Column)).at(1), matching: find.byType(Slider)).first;
+      await Bed.dpadMode(t);
+      Focus.of(t.element(find.ancestor(of: slider, matching: find.byType(ExcludeFocus)).first)).requestFocus();
+      await t.pump();
+      await t.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await Bed.settle(t, rounds: 2);
+      expect(AppSettings.glassBend.value, 45);
+      expect((await SharedPreferences.getInstance()).getInt('look.glass.bend'), AppSettings.glassBend.value);
+      expect(find.text('Your own mix. Picking one of these replaces it', skipOffstage: false), findsOneWidget);
+
+      final back = find.byWidgetPredicate((w) => w is Pressable && w.tooltip == 'Put Bending back');
+      await t.tap(back);
+      await Bed.settle(t, rounds: 2);
+      expect(AppSettings.glassBend.value, 100);
+      expect(back, findsNothing);
+
+      await show(find.text('Quality', skipOffstage: false));
+      await Bed.settle(t, rounds: 2);
+      expect(t.getRect(find.text('Try a menu')).top, inInclusiveRange(0, 260), reason: 'the piece of glass stays in view');
+      // (with a keyboard, what has the ring is never under it)
+      await Bed.dpadMode(t);
+      Focus.of(t.element(find.ancestor(of: find.byType(Slider).last, matching: find.byType(ExcludeFocus)).first)).requestFocus();
+      await Bed.settle(t, rounds: 2);
+      final passed = <String>{};
+      for (var i = 0; i < 40 && !passed.contains('Blur'); i++) {
+        await t.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+        await Bed.settle(t, rounds: 2);
+        final f = FocusManager.instance.primaryFocus!;
+        final dial = f.context!.findAncestorWidgetOfExactType<Slider>() != null ? null : find.descendant(of: find.byWidget(f.context!.widget), matching: find.byType(Slider));
+        if (dial == null || dial.evaluate().isEmpty) continue;
+        expect(f.rect.center.dy, greaterThan(t.getRect(find.text('Try a menu')).bottom), reason: 'step $i: ${f.rect}');
+        final label = t.widgetList<Semantics>(find.ancestor(of: dial.first, matching: find.byType(Semantics))).map((x) => x.properties.label).whereType<String>().first;
+        passed.add(label);
+      }
+      expect(passed, containsAll(['Speed', 'Glass over a video', 'Brightness', 'Tint', 'Edge light', 'Edge thickness', 'Bending', 'Blur']), reason: 'Up stops at every slider');
+      await show(find.text('Speed', skipOffstage: false));
+      await t.tap(find.text('Try a menu'));
+      await Bed.settle(t, rounds: 4);
+      expect(find.text('Mark as watched'), findsOneWidget);
+      expect(t.takeException(), isNull);
+    }, variant: desktop);
+  });
 
   testWidgets('each profile has its own', (t) async {
     await t.runAsync(() async {

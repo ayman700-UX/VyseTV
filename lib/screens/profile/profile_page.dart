@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:flutter/services.dart' show Clipboard, ClipboardData, FilteringTextInputFormatter, LengthLimitingTextInputFormatter, TextInputFormatter;
 import 'package:url_launcher/url_launcher.dart';
@@ -45,6 +46,7 @@ import '../../data/usenet/usenet.dart' show Usenet;
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 
 import '../../core/accent.dart';
 import '../../core/compat.dart' show reorderTo;
@@ -67,9 +69,11 @@ import '../../data/trackers/tracker.dart';
 import '../../data/trackers/tracker_hub.dart';
 import '../../widgets/trackers/import_dialog.dart';
 import '../../widgets/trackers/tracker_signin.dart';
+import '../../widgets/liquid_lens.dart' show LiquidLens;
 import '../../widgets/service_logos.dart';
 import '../../data/manga/manga_library.dart';
 import '../../data/novel/novel_library.dart' show NovelFontFamily, NovelHistory, NovelReaderSettings, NovelReaderTheme;
+import '../../dpad/dpad_seek.dart' show DpadSlider;
 import '../../dpad/dpad_traversal.dart';
 import '../../dpad/gamepad.dart' show Gamepad;
 import '../../dpad/dpad_root.dart' show DpadBackScope, backBindings;
@@ -103,6 +107,7 @@ import '../../core/look.dart';
 import '../../widgets/liquid.dart';
 import '../../core/liquid.dart';
 
+part 'liquid_glass_settings.dart';
 part 'usenet_settings.dart';
 part 'ai_translation_settings.dart';
 
@@ -1681,6 +1686,17 @@ class _AppearanceTab extends StatelessWidget {
                   title: 'Liquid Glass',
                   subtitle: 'The navbar, buttons, menus, player and notifications turn to clear glass that bends, stretches and settles as you use it',
                   trailing: _Toggle(AppSettings.liquidGlass),
+                  below: !Liquid.on
+                      ? null
+                      : Pressable(
+                          onTap: () => context.findAncestorStateOfType<_ProfilePageState>()?._openPart(_Tab.appearance, 'Liquid Glass'),
+                          focusRadius: 18,
+                          builder: (context, hovered, _) => Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+                            decoration: Look.box(color: hovered ? Look.fillHover : Look.fill, borderRadius: BorderRadius.circular(18)),
+                            child: const Text('Customise', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+                          ),
+                        ),
                 ),
               // light or dark (a TV is always dark)
               if (!PlatformDetector.isTV())
@@ -1731,6 +1747,7 @@ class _AppearanceTab extends StatelessWidget {
             ),
         ],
       )),
+      if (Liquid.offered) _Part('Liquid Glass', 'Blur, bending, light, colour, movement and quality', Icons.water_drop_outlined, (context) => const _GlassSettings()),
       _Part('Home', 'Cards, rows, the hero, and titles not out yet', Icons.home_outlined, (context) => const Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [_HomeLookSection(), _UnreleasedSection()],
@@ -3375,6 +3392,16 @@ class _SubtitlesTab extends StatelessWidget {
             ),
           ),
           _Row(title: 'Text colour', trailing: _Swatches(setting: AppSettings.subtitleColor, colors: _captionColors)),
+          if (!m3)
+            _Row(
+              title: 'Brightness in HDR',
+              subtitle: 'How bright subtitles are over an HDR video. Dim is easier on the eyes, and on OLED screens. SDR videos are not affected.',
+              below: _Segmented<int>(
+                setting: AppSettings.subtitleHdrPeak,
+                options: const [60, 100, 0],
+                label: (v) => switch (v) { 60 => 'Dimmer', 100 => 'Dim', _ => 'Standard' },
+              ),
+            ),
           if (!m3)
             _Row(
               title: 'Letter spacing',

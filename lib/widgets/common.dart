@@ -368,7 +368,7 @@ class Glass extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (Liquid.on) {
-      return LiquidPane(radius: math.max(radius, math.min(radius * 1.5, 26)), painted: solid, tint: solid ? .9 : .56, padding: padding ?? EdgeInsets.zero, child: child);
+      return LiquidPane(radius: math.max(radius, math.min(radius * 1.5, 26)), painted: solid, tint: solid ? .9 : .22, padding: padding ?? EdgeInsets.zero, child: child);
     }
     final r = BorderRadius.circular(radius);
     final light = lightEffects || solid;

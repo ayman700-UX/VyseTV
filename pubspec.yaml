@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 1.1.5+18
+version: 1.1.6+19
 
 environment:
   sdk: ^3.13.1
@@ -107,10 +107,6 @@ dependencies:
   # Inter, VyseTV's own look's font (Settings > Appearance > Style: VyseTV, on phones and computers)
   google_fonts: ^9.0.0
   mobile_scanner: ^7.5.0
-  # The Liquid Glass look (Settings > Appearance > Liquid Glass): MIT, plain Flutter and shaders.
-  # Pinned, and used only through lib/widgets/liquid.dart. Flutter 3.41 or later: an LG TV's build
-  # gets a stand-in (tool/webos/stage.py).
-  liquid_glass_widgets: 1.31.0
 
 dependency_overrides:
   # Only phones use brightness. This keeps the real Windows part, which talks to the monitor, out.
@@ -155,6 +151,11 @@ flutter:
   # included with your application, so that you can use the icons in
   # the material Icons class.
   uses-material-design: true
+
+  # Liquid Glass's lens (lib/widgets/liquid_lens.dart). Under assets/ so that the TV builds' copies
+  # of the project have it too.
+  shaders:
+    - assets/shaders/ui/liquid_lens.frag
 
   assets:
     - assets/brand/

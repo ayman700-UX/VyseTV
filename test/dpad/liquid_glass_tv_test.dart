@@ -23,6 +23,10 @@ void main() {
     addTearDown(() => AppSettings.liquidGlass.set(false));
     expect(Liquid.on, isFalse);
     expect(Look.box(color: Colors.white).runtimeType, BoxDecoration);
+    await openSettings(t, 'Appearance');
+    await Bed.settle(t, rounds: 3);
+    expect(find.text('Look', skipOffstage: false), findsWidgets, reason: 'the list of parts');
+    expect(find.text('Liquid Glass', skipOffstage: false), findsNothing, reason: 'nor its settings');
     await openSettings(t, 'Appearance', part: 'Look');
     await Bed.settle(t, rounds: 3);
     expect(find.text('Style'), findsWidgets, reason: 'the part is open');

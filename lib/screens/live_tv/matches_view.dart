@@ -187,6 +187,17 @@ class MatchPage extends StatefulWidget {
 class _MatchPageState extends State<MatchPage> {
   final _scroll = ScrollController();
 
+  /// Its TV networks, asked of 365Scores when it opens.
+  List<String> _tv = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    SportsSchedule.tvFor(widget.match).then((tv) {
+      if (mounted && tv.isNotEmpty) setState(() => _tv = tv);
+    });
+  }
+
   @override
   void dispose() {
     _scroll.dispose();
@@ -200,7 +211,8 @@ class _MatchPageState extends State<MatchPage> {
     final inset = Layout.inset(context);
     final right = pageRight(context);
     final top = Layout.topChrome(context) + (phone ? 12 : 30);
-    final channels = m.channels;
+    final seen = <String>{};
+    final channels = [...m.channels, for (final b in _tv) resolveBroadcast(b)].where((c) => seen.add(c.id)).toList();
     final tileW = phone ? 230.0 : (MediaQuery.sizeOf(context).width * .2).clamp(250.0, 340.0);
     final when = '${_weekdays[m.start.weekday - 1]} ${m.start.day} ${_months[m.start.month - 1]}  ·  ${hhmm(m.start)}';
 

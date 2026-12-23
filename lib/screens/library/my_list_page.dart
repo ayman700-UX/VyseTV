@@ -13,6 +13,7 @@ import '../../data/playback/watch_progress.dart';
 import '../../dpad/dpad_traversal.dart' show DpadStart;
 import '../../widgets/common.dart';
 import '../../widgets/voice_search.dart';
+import '../../widgets/watched_marks.dart' show WatchedTick;
 import '../../widgets/media_rows.dart' show CardName, PosterGridDelegate, PosterNames, coverWidth, decodeWidth;
 import '../../widgets/page_scrollbar.dart';
 import '../../widgets/section_chrome.dart' show NetImage;
@@ -866,7 +867,18 @@ class _PosterTile extends StatelessWidget {
                   ),
                 Positioned(left: 0, right: 0, bottom: 0, child: _ProgressLine(fraction: p.fraction)),
               ],
-              if (selecting) Positioned(top: 7, right: 7, child: _Check(on: selected)),
+              if (selecting)
+                Positioned(top: 7, right: 7, child: _Check(on: selected))
+              // a film watched (here, or on Trakt, Simkl or WeTrakr)
+              else if (!m.isTv && WatchProgress.isSeen(m))
+                Positioned(
+                  top: 7,
+                  right: 7,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.black.withValues(alpha: .55)),
+                    child: const WatchedTick(seen: true, size: 22),
+                  ),
+                ),
             ]),
           ),
         ),

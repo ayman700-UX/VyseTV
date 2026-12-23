@@ -94,6 +94,9 @@ class _LiveChannelPageState extends State<LiveChannelPage> {
   String? _quality;
   late final MatchFinder? _finder = widget.match == null ? null : MatchFinder(widget.match!, widget.channel);
 
+  /// How fast each copy of the channel is: the fastest plays first.
+  final _speed = SpeedCheck();
+
   void _feed() {
     if (iptv.activeHardcoded?.id == ch.id) _finder?.update(iptv.channelResults);
   }
@@ -153,20 +156,29 @@ class _LiveChannelPageState extends State<LiveChannelPage> {
     if (iptv.channelIsRunning) iptv.stopChannelSearch();
     iptv.removeListener(_feed);
     _finder?.dispose();
+    _speed.dispose();
     _scroll.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-        listenable: Listenable.merge([iptv, ?_finder]),
+        listenable: Listenable.merge([iptv, ?_finder, _speed]),
         builder: (context, _) {
           final all = iptv.activeHardcoded?.id == ch.id ? iptv.channelResults : const <ChannelHit>[];
           final tags = {for (final h in all) h: HitTags.of(h.stream.name)};
           final f = _finder;
           // Feeds showing the match go first, so Watch plays the right one.
-          final hits = [for (final h in all) if (_matches(tags[h]!)) h]
+          final shown = [for (final h in all) if (_matches(tags[h]!)) h]
             ..sort((a, b) => (f?.entryFor(b) != null ? 1 : 0) - (f?.entryFor(a) != null ? 1 : 0));
+          // the fastest copies first, so Watch plays one that won't buffer (feeds showing the match
+          // keep their place ahead of the rest)
+          _speed.measure([for (final h in shown) h.streamUrl]);
+          final showing = [for (final h in shown) if (f?.entryFor(h) != null) h];
+          final hits = [
+            ..._speed.sorted(showing, (h) => h.streamUrl),
+            ..._speed.sorted([for (final h in shown) if (f?.entryFor(h) == null) h], (h) => h.streamUrl),
+          ];
           final running = iptv.channelIsRunning;
           final items = [for (final h in hits) LiveItem.hit(h, channelName: ch.name)];
           return _LivePage(
@@ -178,7 +190,7 @@ class _LiveChannelPageState extends State<LiveChannelPage> {
                 context,
                 Wrap(spacing: 8, runSpacing: 8, children: [
                   if (hits.isNotEmpty)
-                    PillButton(primary: true, icon: Icons.play_arrow_rounded, label: 'Watch', onTap: () => openLivePlayer(context, items, 0)),
+                    PillButton(primary: true, icon: Icons.play_arrow_rounded, label: 'Watch', onTap: () => _play(items, 0)),
                   ToolButton(icon: Icons.search_rounded, label: 'Search portals', onTap: running ? null : () => iptv.runChannelScan(ch)),
                   ToolButton(
                     icon: Icons.travel_explore_rounded,
@@ -210,7 +222,13 @@ class _LiveChannelPageState extends State<LiveChannelPage> {
                     itemBuilder: (context, i) => FadeSlideIn(
                       delay: Duration(milliseconds: 20 * (i % 14)),
                       offset: 6,
-                      child: _HitRow(channelId: ch.id, hit: hits[i], guide: f?.entryFor(hits[i]), onTap: () => openLivePlayer(context, items, i)),
+                      child: _HitRow(
+                        channelId: ch.id,
+                        hit: hits[i],
+                        guide: f?.entryFor(hits[i]),
+                        speed: _speed.resultFor(hits[i].streamUrl),
+                        onTap: () => _play(items, i),
+                      ),
                     ),
                   ),
                 ),
@@ -218,6 +236,15 @@ class _LiveChannelPageState extends State<LiveChannelPage> {
           );
         },
       );
+
+  /// Plays [items] from [i], with no copy being timed meanwhile: a portal account takes one
+  /// connection, and a test still open on it would be refused the player ("Max clients").
+  Future<void> _play(List<LiveItem> items, int i) async {
+    _speed.stop();
+    await openLivePlayer(context, items, i);
+    _speed.resume();
+    if (mounted) setState(() {});
+  }
 
   void _pickGroup(String key) {
     final [n, lang] = key.split('|');
@@ -291,10 +318,13 @@ class _MatchGuide extends StatelessWidget {
 }
 
 class _HitRow extends StatelessWidget {
-  const _HitRow({required this.channelId, required this.hit, required this.onTap, this.guide});
+  const _HitRow({required this.channelId, required this.hit, required this.onTap, this.guide, this.speed});
   final String channelId;
   final ChannelHit hit;
   final EpgEntry? guide;
+
+  /// How fast it is, once measured.
+  final SpeedResult? speed;
   final VoidCallback onTap;
 
   @override
@@ -326,8 +356,15 @@ class _HitRow extends StatelessWidget {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(hit.stream.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700)),
                 const SizedBox(height: 2),
-                Text(portalLabel(hit.portal),
-                    maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.5, color: VyseColors.textDim)),
+                Text(
+                  [portalLabel(hit.portal), if (speed case final s?) '${switch (s.speed) { StreamSpeed.fast => 'Fast', StreamSpeed.ok => 'OK', StreamSpeed.slow => 'Slow', StreamSpeed.dead => 'Not answering' }}${s.speed == StreamSpeed.dead ? '' : ' · ${s.label}'}'].join('  ·  '),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    color: switch (speed?.speed) { StreamSpeed.slow || StreamSpeed.dead => VyseColors.textFaint, _ => VyseColors.textDim },
+                  ),
+                ),
                 if (guide != null) ...[
                   const SizedBox(height: 3),
                   Text('Showing  ${guide!.title}  ·  ${hhmm(guide!.start)}',

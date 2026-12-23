@@ -297,7 +297,7 @@ class _EpisodeExplorerState extends State<EpisodeExplorer> with SingleTickerProv
           valueListenable: WatchProgress.entries,
           builder: (context, _, _) {
             final entry = title == null ? null : WatchProgress.find(title);
-            bool seen(ExplorerEpisode e) => entry?.seen(WatchProgress.itemKey(season: sn, episode: e.number)) ?? false;
+            bool seen(ExplorerEpisode e) => title != null && WatchProgress.seenIn(entry, title.key, WatchProgress.itemKey(season: sn, episode: e.number));
             EpisodeMark mark(ExplorerEpisode e) => (season: sn, number: e.number, name: e.name, runtime: e.runtime);
             final out = [for (final e in eps) if (!e.upcoming) e];
             final seenOut = out.where(seen).length;

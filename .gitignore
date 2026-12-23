@@ -87,3 +87,6 @@ packages/vyse_webos/webos/prebuilt/
 
 # the TV converter's build (FFmpeg and zlib, fetched and built by native/tvconv/build.py)
 native/tvconv/build/
+
+# AI notes: names the server, key locations and personal details; never publish
+/AI_NOTES.md

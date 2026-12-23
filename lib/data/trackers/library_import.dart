@@ -26,8 +26,12 @@ class ImportPlan {
     required this.baseline,
     required this.found,
     this.watched = const [],
+    this.more = const [],
     this.cursor,
   });
+
+  /// Watched there beyond [watched]'s share of History: ticked without an entry.
+  final List<RemoteTitle> more;
 
   final TrackerId id;
 
@@ -128,6 +132,7 @@ class LibraryImport {
       history: fresh.where((t) => t.progress == null).take(historyCap).toList(),
       resume: fresh.where((t) => t.progress != null).take(resumeCap).toList(),
       watched: watched.take(libraryCap).toList(),
+      more: watched.skip(libraryCap).toList(),
       baseline: {for (final t in lib.watchlist) ?t.key},
       found: {for (final t in everything) ?t.key}.length,
       cursor: lib.cursor,
@@ -205,6 +210,9 @@ class LibraryImport {
         for (final t in p.watched)
           if (media[t.key] case final m?) (media: m.media, items: _newest(t.watched, _itemsCap), runtime: t.runtime ?? m.runtime),
       ]);
+      n += WatchProgress.keepWatched({
+        for (final t in p.more) ?t.key: t.watched,
+      });
       final entries = <WatchEntry>[];
       for (final t in p.history) {
         final m = media[t.key];
@@ -331,7 +339,7 @@ class LibraryImport {
   // ── matching titles ──
 
   /// [_resolveIds], for what comes in from the services after the import (WatchedSync).
-  static Future<bool> resolveIds(List<RemoteTitle> titles) => _resolveIds(titles);
+  static Future<bool> resolveIds(List<RemoteTitle> titles, {bool wide = false}) => _resolveIds(titles, lookups: wide ? _importLookups : _changeLookups);
 
   /// [_media], for the same.
   static Future<Map<String, ({Media media, int? runtime})>> mediaFor(List<RemoteTitle> titles) => _media(titles);
