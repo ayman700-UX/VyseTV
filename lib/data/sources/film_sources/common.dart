@@ -94,7 +94,7 @@ String? audioOf(dynamic v) {
 
 /// Whether an HLS master playlist keeps its sound in playlists of their own (one per language).
 /// A quality's playlist from such a master is a silent picture.
-bool hlsAudioIsSeparate(String master) => RegExp(r'#EXT-X-MEDIA:[^\n]*TYPE=AUDIO[^\n]*URI=').hasMatch(master);
+bool hlsAudioIsSeparate(String master) => RegExp(r'#EXT-X-MEDIA:(?=[^\n]*TYPE=AUDIO)[^\n]*URI=').hasMatch(master);
 
 /// The variants of an HLS master playlist [text] fetched from [master] (anizone.js / vidly.js
 /// resolveHlsVariants). Null when it isn't a master.

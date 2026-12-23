@@ -7,6 +7,7 @@
 import 'package:flutter/material.dart';
 
 import '../core/layout.dart' show Layout;
+import '../core/liquid.dart';
 import '../core/look.dart';
 import '../core/tv_theme.dart';
 import '../dpad/dpad_traversal.dart' show DpadRail;
@@ -97,7 +98,7 @@ class TvSurface extends StatelessWidget {
           width: width,
           height: height,
           padding: padding,
-          decoration: BoxDecoration(
+          decoration: Liquid.on ? LiquidDecoration(color: focused ? (focusedContainer ?? scheme.inverseSurface) : (container.a == 0 && restingBorder != null ? Look.fill : container), borderRadius: radius) : BoxDecoration(
             color: focused ? (focusedContainer ?? scheme.inverseSurface) : container,
             borderRadius: radius,
             border: !focused && restingBorder != null ? Border.fromBorderSide(restingBorder!) : null,

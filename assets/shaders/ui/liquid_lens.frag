@@ -18,16 +18,22 @@ uniform vec4 uOther; // a second one it runs into; no size: none
 uniform vec4 uShape; // their corners' radii, how far they reach for each other, one point in pixels
 uniform vec4 uBend;  // how wide the domed rim is, how far it pulls, how far the colours part, how small the page is seen
 uniform vec4 uTone;  // light in the dark, how the bright is held down (a light page: how white), colour, brightness
-uniform vec4 uLight; // light on the edge, light all the way round, how far it glows inwards, light page (0 or 1)
+uniform vec4 uLight; // light on the edge, light all the way round, how far it bleeds inwards, light page (0 or 1)
 uniform vec4 uStain; // a colour in the glass, and how much of it
 uniform vec4 uMore;  // which way the light comes from, how many looks, how much glass there is (0 to 1)
+uniform vec4 uEdge;  // how much the edge takes from what is round it, the second light next to the first
+uniform vec4 uMark;  // a place marked in the glass (the tab that is open): its centre, and half its size
+uniform vec4 uMarked; // its corners' radius, how dark it is, how blurred, how much of it there is (0: none)
 uniform sampler2D uPage;
 
 out vec4 fragColor;
 
 vec3 page(vec2 p) {
   vec2 uv = clamp(p, vec2(0.5), uSize - vec2(0.5)) / uSize;
-#ifdef IMPELLER_TARGET_OPENGLES
+// (up to Flutter 3.44 OpenGL's page came upside down. The macro that says it no longer does came
+// with the change: turned over regardless, a phone on OpenGL saw the top of its screen in the
+// glass at the foot of it.)
+#if defined(IMPELLER_TARGET_OPENGLES) && !defined(IMPELLER_OPENGLES_UNFLIPPED_DEPRECATED)
   uv.y = 1.0 - uv.y;
 #endif
   return texture(uPage, uv).rgb;
@@ -101,6 +107,21 @@ void main() {
     c /= max(whole, vec3(0.001));
   }
 
+  // the marked place: the same glass, cloudier and darker
+  float marked = 0.0;
+  if (uMarked.w > 0.0) {
+    marked = uMarked.w * smoothstep(0.75, -0.75, box(at, uMark, uMarked.x));
+    if (marked > 0.0 && uMarked.z > 0.5) {
+      vec2 from = seen - way * pull, to = vec2(1.0, 0.0);
+      vec3 cloud = page(from);
+      for (int i = 0; i < 20; i++) {
+        to = vec2(-0.737369 * to.x - 0.675490 * to.y, 0.675490 * to.x - 0.737369 * to.y);
+        cloud += page(from + to * uMarked.z * sqrt((float(i) + 0.5) / 20.0));
+      }
+      c = mix(c, cloud / 21.0, marked);
+    }
+  }
+
   // clear, but words must be read on it: colours a little fuller, the bright held down gently, a
   // breath of light in the dark
   float light = dot(c, vec3(0.2126, 0.7152, 0.0722));
@@ -109,19 +130,31 @@ void main() {
     c = mix(c, vec3(1.0), uTone.y);
   } else {
     c /= 1.0 + uTone.y * light;
-    float high = clamp(0.5 - (at.y - uBox.y) / max(2.0 * uBox.w, 1.0), 0.0, 1.0);
-    c += uTone.x * (0.55 + 0.75 * high) * (1.0 - c);
+    c += uTone.x * (1.0 - c);
   }
   c = mix(c * uTone.w, uStain.rgb, uStain.a);
+  c *= 1.0 - uMarked.y * marked;
 
-  // light: a hair of it on the edge, and a soft glow inside where the dome faces it, top and far side
+  // light: a hair of it on the edge, gone within a point or two of it, from two sides: where it
+  // strikes and, across from there, where it leaves
   float facing = min(firm, 1.0) * dot(way, normalize(uMore.xy));
   float near = max(facing, 0.0), far = max(-facing, 0.0);
-  float hair = smoothstep(1.35 * px, 0.35 * px, abs(depth - 0.6 * px));
-  float glow = exp(-max(depth, 0.0) / max(uLight.z, 0.5)) * clamp(1.4 - depth / (uBend.x * 1.4), 0.0, 1.0);
-  float lit = hair * (uLight.y + 0.6 * near * near + 0.42 * far * far * far) + glow * (0.45 * near * near * near + 0.22 * far * far * far);
+  float bleed = max(uLight.z, 0.3);
+  float line = smoothstep(-0.3 * px, 0.35 * px, depth) * exp(-max(depth - 0.4 * px, 0.0) / bleed);
+  float lit = (uLight.y + 0.66 * near * sqrt(near) + 0.66 * uEdge.y * far * sqrt(far)) * (line + 0.12 * exp(-max(depth, 0.0) / (bleed * 5.0)));
+  vec3 tinge = vec3(1.0);
+  if (uEdge.x > 0.0 && lit > 0.004) {
+    // it is the light of what lies round the glass: brighter beside something bright, dim in the
+    // dark, and a little of its colour
+    vec2 along = vec2(-way.y, way.x) * 7.0 * px;
+    vec2 by = at + way * (depth + 5.0 * px);
+    vec3 round = (page(by) * 2.0 + page(by + along) + page(by - along) + page(by + way * 6.0 * px)) / 5.0;
+    float most = max(max(round.r, round.g), max(round.b, 0.001));
+    tinge = mix(vec3(1.0), (0.72 + 1.0 * dot(round, vec3(0.2126, 0.7152, 0.0722))) * mix(vec3(1.0), round / most, 0.45 * smoothstep(0.05, 0.3, most)), min(uEdge.x, 2.0));
+    tinge = max(tinge, vec3(0.0));
+  }
   // (the hair splits the light a little on its way round, as an edge of glass does)
-  vec3 tinge = 1.0 + min(uBend.z, 0.06) * 1.6 * far * vec3(sin(at.x * 0.012 / px), sin(at.x * 0.012 / px + 2.1), sin(at.x * 0.012 / px + 4.2));
+  tinge *= 1.0 + min(uBend.z, 0.06) * 1.6 * far * vec3(sin(at.x * 0.012 / px), sin(at.x * 0.012 / px + 2.1), sin(at.x * 0.012 / px + 4.2));
   c += (1.0 - c) * clamp(uLight.x * lit * tinge, 0.0, 1.0);
   // (and just behind the hair the dome turns away from it)
   float shade = smoothstep(4.5 * px, 1.2 * px, abs(depth - 2.6 * px));

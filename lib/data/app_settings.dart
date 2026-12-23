@@ -70,8 +70,19 @@ class AppSettings {
   static final themeStyle = Setting<String>('look.style', 'glow');
   static bool get solidStyle => themeStyle.value == 'solid';
 
-  /// Liquid Glass over whichever style is picked (core/liquid.dart). Never drawn on a TV.
+  /// What is behind the pages: '' (the light of the artwork they are about, VyseTV's own),
+  /// 'black', 'white', or a colour of your own in six hex digits. Read through pageColour
+  /// (core/theme.dart).
+  static final pageBack = Setting<String>('look.back', '');
+
+  /// Liquid Glass over whichever style is picked (core/liquid.dart).
   static final liquidGlass = Setting<bool>('look.liquid', false);
+
+  /// The same for this TV, off until it is turned on there: [liquidGlass] follows the account,
+  /// and turning it on on a phone does not turn it on in the living room. And how finely it is
+  /// drawn there: as well as the TV can.
+  static final glassTv = Setting<bool>('device.glass.tv', false);
+  static final glassTvQuality = Setting<String>('device.glass.tvQuality', 'auto');
 
   /// Settings > Appearance > Liquid Glass, in percent of how VyseTV draws it (100: as it comes),
   /// but for the light's angle: degrees, clockwise from the top.
@@ -84,6 +95,18 @@ class AppSettings {
   static final glassLight = Setting<int>('look.glass.light', 100);
   static final glassRound = Setting<int>('look.glass.round', 100);
   static final glassAngle = Setting<int>('look.glass.angle', 330);
+  static final glassSecond = Setting<int>('look.glass.second', 100);
+  static final glassBleed = Setting<int>('look.glass.bleed', 100);
+  static final glassReact = Setting<int>('look.glass.react', 100);
+
+  /// The tab that is open in the glass navbar: how large, how round, how dark and how blurred.
+  static final glassTabSize = Setting<int>('look.glass.tabSize', 100);
+  static final glassTabRound = Setting<int>('look.glass.tabRound', 100);
+  static final glassTabDark = Setting<int>('look.glass.tabDark', 100);
+  static final glassTabBlur = Setting<int>('look.glass.tabBlur', 100);
+
+  /// How much a page blurs as it goes under the status bar.
+  static final glassTop = Setting<int>('look.glass.top', 100);
   static final glassTint = Setting<int>('look.glass.tint', 100);
   static final glassBright = Setting<int>('look.glass.bright', 100);
   static final glassRich = Setting<int>('look.glass.rich', 100);
@@ -103,7 +126,8 @@ class AppSettings {
 
   /// What the glass looks like and how it moves, wherever it is drawn.
   static final List<Setting<Object?>> glassLook = [
-    glassBlur, glassPanelBlur, glassBend, glassEdge, glassSplit, glassZoom, glassLight, glassRound, glassAngle, glassTint, glassBright, glassRich, //
+    glassBlur, glassPanelBlur, glassBend, glassEdge, glassSplit, glassZoom, glassLight, glassRound, glassAngle, glassSecond, glassBleed, glassReact, //
+    glassTint, glassBright, glassRich, glassTabSize, glassTabRound, glassTabDark, glassTabBlur, glassTop, //
     glassVideo, glassSpeed, glassBounce, glassColour, glassColourAmount,
   ];
 
@@ -143,6 +167,13 @@ class AppSettings {
   /// A film's page lists every film of its series in release order, in a Franchise tab of its
   /// own (Settings > Appearance). Off: no Franchise tab.
   static final franchise = Setting<bool>('look.franchise', true);
+
+  /// A title's page (Settings > Appearance > Title pages): 'new' (its artwork in a frame beside the
+  /// words) or 'old' (its artwork behind the whole page).
+  static final detailsPage = Setting<String>('look.details', 'new');
+
+  /// The new page, on a computer: its trailer plays in the frame by itself, with no sound.
+  static final trailerAuto = Setting<bool>('look.details.trailer', true);
 
   /// Where titles not out yet show (Settings > Appearance > Unreleased titles): 'browse' (not on
   /// Home, Discover or catalog rows, but Search finds them), 'everywhere' (not in Search
@@ -443,8 +474,8 @@ class AppSettings {
   static final usageCount = Setting<bool>('device.usageCount', true);
 
   static List<Setting<Object?>> get _all => [
-        displayName, avatarUrl, avatarLabel, themeId, themeMode, themeStyle, liquidGlass, ...glassLook, glassQuality, glassKeep, phoneNav, uiScale, navOrder, navOff,
-        homeCards, homeCardSize, homeHero, homeCategories, homeLogos, homeNames, homeAddonRows, homePluginRows, franchise, unreleased, playerLook,
+        displayName, avatarUrl, avatarLabel, themeId, themeMode, themeStyle, pageBack, liquidGlass, ...glassLook, glassQuality, glassKeep, glassTv, glassTvQuality, phoneNav, uiScale, navOrder, navOff,
+        homeCards, homeCardSize, homeHero, homeCategories, homeLogos, homeNames, homeAddonRows, homePluginRows, franchise, detailsPage, trailerAuto, unreleased, playerLook,
         addons, userSourcesOnly, showAdultHomeCatalogs, streamingMode, autoNext, autoplayBest, autoplayOrder, autoplayRest, hideCamStreams, autoSourceSwap, reportedBadStreams, autoSubtitles, avoidSoftwareAv1, seekSeconds, skipButtonsOff, p2pStreaming, sourceOrder, sourcesOff, sourcesAllAtOnce, trackAniList, trackAniListManga, trackRewatches, simklScrobble, simklList, simklHistory,
         traktScrobble, traktList, traktHistory, wetrakrScrobble, wetrakrList, wetrakrHistory,
         subtitleLanguage, autoSyncSubtitles, subtitleSyncAi, subtitleSyncMemory, subtitleSize, subtitleColor, subtitleHdrPeak,

@@ -5,6 +5,7 @@ import '../data/catalog/tmdb.dart';
 import '../data/playback/watch_progress.dart';
 import '../data/trackers/tracker_hub.dart';
 import 'common.dart';
+import '../core/liquid.dart';
 import '../core/look.dart';
 import '../core/tv_theme.dart' show tvLook;
 import 'liquid.dart';
@@ -30,11 +31,23 @@ void _said(BuildContext context, String text, bool watched) {
   showToast(context, Text(text, style: const TextStyle(fontSize: 13)), icon: watched ? Icons.check_circle_rounded : Icons.remove_done_rounded);
 }
 
+/// A button of the old title page: small, see-through, with a line round it; [on] in [tone].
+BoxDecoration smallControl(bool hovered, {bool on = false, Color tone = watchedGreen}) => Liquid.on
+    ? Look.box(borderRadius: BorderRadius.circular(19), color: hovered ? Look.fillStrong : Look.fillHover)
+    : BoxDecoration(
+        borderRadius: BorderRadius.circular(8),
+        color: on ? tone.withValues(alpha: hovered ? .24 : .15) : VyseColors.ink.withValues(alpha: hovered ? .14 : .06),
+        border: Border.all(color: on ? tone.withValues(alpha: .48) : VyseColors.ink.withValues(alpha: hovered ? .22 : .08)),
+      );
+
 /// "Mark watched" / "Watched" beside a film's Play and Save: the same pill as Save, with a tick
 /// that fills in green once it's watched (played to the end, marked here, or on Trakt or Simkl).
 class WatchedButton extends StatelessWidget {
-  const WatchedButton({super.key, required this.media, this.runtime});
+  const WatchedButton({super.key, required this.media, this.runtime, this.small = false});
   final Media media;
+
+  /// As the old title page has it.
+  final bool small;
 
   /// Minutes, for a film never started here.
   final int? runtime;
@@ -51,18 +64,18 @@ class WatchedButton extends StatelessWidget {
           duration: const Duration(milliseconds: 120),
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 200),
-            height: tvLook ? 40 : 46,
-            padding: const EdgeInsets.symmetric(horizontal: 18),
-            decoration: Look.box(
+            height: tvLook ? 40 : (small ? 38 : 46),
+            padding: EdgeInsets.symmetric(horizontal: small ? 14 : 18),
+            decoration: small && !tvLook ? smallControl(hovered, on: on) : Look.box(
               borderRadius: BorderRadius.circular(tvLook ? 14 : Look.control),
               color: hovered ? Look.fillStrong : Look.fillHover,
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(on ? Icons.check_circle_rounded : Icons.check_circle_outline_rounded, size: 19, color: on ? watchedGreen : VyseColors.text),
+                Icon(on ? Icons.check_circle_rounded : Icons.check_circle_outline_rounded, size: small ? 17 : 19, color: on ? watchedGreen : VyseColors.text),
                 const SizedBox(width: 7),
-                Text(on ? 'Watched' : 'Mark watched', style: TextStyle(color: VyseColors.text, fontWeight: FontWeight.w700, fontSize: 14.5)),
+                Text(on ? 'Watched' : 'Mark watched', style: TextStyle(color: VyseColors.text, fontWeight: small ? FontWeight.w600 : FontWeight.w700, fontSize: small ? 13 : 14.5)),
               ],
             ),
           ),
@@ -77,8 +90,11 @@ class WatchedButton extends StatelessWidget {
 /// "All watched", once they all are; pressed then, it asks before taking them all back, as that
 /// takes them out of Trakt's and Simkl's history too.
 class SeriesWatchedButton extends StatefulWidget {
-  const SeriesWatchedButton({super.key, required this.media, required this.seasons, required this.episodes});
+  const SeriesWatchedButton({super.key, required this.media, required this.seasons, required this.episodes, this.small = false});
   final Media media;
+
+  /// As the old title page has it.
+  final bool small;
 
   /// The seasons it marks, in order (a TMDB show's specials left out).
   final List<Season> seasons;
@@ -187,9 +203,9 @@ class _SeriesWatchedButtonState extends State<SeriesWatchedButton> {
           duration: const Duration(milliseconds: 120),
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 200),
-            height: tvLook ? 40 : 46,
-            padding: const EdgeInsets.symmetric(horizontal: 18),
-            decoration: Look.box(
+            height: tvLook ? 40 : (widget.small ? 38 : 46),
+            padding: EdgeInsets.symmetric(horizontal: widget.small ? 14 : 18),
+            decoration: widget.small && !tvLook ? smallControl(hovered, on: on) : Look.box(
               borderRadius: BorderRadius.circular(tvLook ? 14 : Look.control),
               color: hovered ? Look.fillStrong : Look.fillHover,
             ),
@@ -199,9 +215,9 @@ class _SeriesWatchedButtonState extends State<SeriesWatchedButton> {
                 if (_busy)
                   SizedBox.square(dimension: 15, child: CircularProgressIndicator(strokeWidth: 2, color: VyseColors.text))
                 else
-                  Icon(on ? Icons.check_circle_rounded : Icons.done_all_rounded, size: 19, color: on ? watchedGreen : VyseColors.text),
+                  Icon(on ? Icons.check_circle_rounded : Icons.done_all_rounded, size: widget.small ? 17 : 19, color: on ? watchedGreen : VyseColors.text),
                 const SizedBox(width: 7),
-                Text(on ? 'All watched' : 'Mark all watched', style: TextStyle(color: VyseColors.text, fontWeight: FontWeight.w700, fontSize: 14.5)),
+                Text(on ? 'All watched' : 'Mark all watched', style: TextStyle(color: VyseColors.text, fontWeight: widget.small ? FontWeight.w600 : FontWeight.w700, fontSize: widget.small ? 13 : 14.5)),
               ],
             ),
           ),

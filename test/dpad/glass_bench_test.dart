@@ -362,6 +362,42 @@ void main() {
     }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
   }
 
+  testWidgets("the phone's bar on black: flat, with a hair of light over it and as much under it", (t) async {
+    final was = AppSettings.phoneNav.value;
+    AppSettings.phoneNav.value = 'more';
+    addTearDown(() => AppSettings.phoneNav.value = was);
+    const items = [NavItem('home', 'Home', Icons.home_outlined, Icons.home_rounded), NavItem('list', 'My List', Icons.bookmark_border_rounded, Icons.bookmark_rounded), NavItem('search', 'Search', Icons.search_rounded, Icons.search_rounded)];
+    final image = await _shoot(
+      t,
+      'tabs_black',
+      const Size(402, 142),
+      InputModeTracker(child: ColoredBox(color: Colors.black, child: Align(alignment: Alignment.bottomCenter, child: BottomBar(items: items, selected: 'home', onSelect: (_) {}, onProfile: () {})))),
+    );
+    final data = (await t.runAsync(image.toByteData))!;
+    int at(double x, double y) => data.getUint8(((y * 2).round() * image.width + (x * 2).round()) * 4);
+    final bar = t.getRect(find.byType(LiquidPane));
+    expect(bar.left, 402 - bar.right, reason: 'centred');
+    expect(142 - bar.bottom, bar.left, reason: 'as far from the foot of the screen as from its sides');
+    final x = bar.left + bar.width * .625;
+    final down = [for (var y = bar.top; y < bar.bottom; y += .5) at(x, y)];
+    debugPrint('down the bar: $down');
+    debugPrint('across its start: ${[for (var x = bar.left; x < bar.left + 12; x += .5) at(x, bar.center.dy)]}');
+    expect((down[20] - down[down.length - 20]).abs(), lessThan(4), reason: 'no slope across it');
+    expect(t.takeException(), isNull);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+  testWidgets('what goes up under the status bar melts away', (t) async {
+    Widget page(double shown) => Stack(fit: StackFit.expand, children: [
+      CustomPaint(painter: _Scene(_leaves)),
+      const Padding(padding: EdgeInsets.only(top: 6), child: Text('Continue watching\nThe words of a page\ngo up behind the clock\nand melt away there', textAlign: TextAlign.center, style: TextStyle(fontFamily: 'Inter', fontSize: 22, fontWeight: FontWeight.w700, color: Colors.white, decoration: TextDecoration.none))),
+      Positioned(left: 0, right: 0, top: 0, height: 73, child: LiquidTop(solid: 26, shown: shown)),
+    ]);
+    await _shoot(t, 'top_blur', const Size(402, 142), page(1));
+    expect(t.takeException(), isNull);
+    await _shoot(t, 'top_none', const Size(402, 142), page(0));
+    expect(t.takeException(), isNull);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
   testWidgets('the switch: a press, a drag and the keyboard each turn it, once', (t) async {
     AppSettings.liquidGlass.set(true);
     addTearDown(() => AppSettings.liquidGlass.set(false));

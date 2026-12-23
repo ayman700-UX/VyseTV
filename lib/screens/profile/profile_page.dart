@@ -79,6 +79,7 @@ import '../../dpad/gamepad.dart' show Gamepad;
 import '../../dpad/dpad_root.dart' show DpadBackScope, backBindings;
 import '../../dpad/input_mode_tracker.dart' show InputMode, InputModeTracker;
 import '../../widgets/common.dart';
+import '../../widgets/trailer_frame.dart';
 import '../../widgets/voice_search.dart';
 import '../../widgets/page_scrollbar.dart';
 import '../../widgets/section_chrome.dart';
@@ -1661,7 +1662,7 @@ class _AppearanceTab extends StatelessWidget {
     tab: 'Appearance',
     open: open,
     parts: [
-      _Part('Look', PlatformDetector.isTV() ? 'Style, light or dark, interface size and the accent' : 'Style, Liquid Glass, light or dark, interface size and the accent', Icons.palette_outlined, (context) => Column(
+      _Part('Look', 'Style, Liquid Glass, the background, light or dark, interface size and the accent', Icons.palette_outlined, (context) => Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
             _Section(title: 'Look', children: [
@@ -1680,12 +1681,11 @@ class _AppearanceTab extends StatelessWidget {
                   ),
                 ),
               ),
-              // over either style; a TV has no such choice
-              if (Liquid.offered)
+              // over either style; a TV's switch is its own, and off
                 _Row(
                   title: 'Liquid Glass',
                   subtitle: 'The navbar, buttons, menus, player and notifications turn to clear glass that bends, stretches and settles as you use it',
-                  trailing: _Toggle(AppSettings.liquidGlass),
+                  trailing: _Toggle(Liquid.choice),
                   below: !Liquid.on
                       ? null
                       : Pressable(
@@ -1698,8 +1698,9 @@ class _AppearanceTab extends StatelessWidget {
                           ),
                         ),
                 ),
-              // light or dark (a TV is always dark)
-              if (!PlatformDetector.isTV())
+              const _BackgroundRow(),
+              // light or dark (a TV is always dark, and a background of your own says it itself)
+              if (!PlatformDetector.isTV() && pageColour == null)
                 _Row(
                   title: 'Light or dark',
                   subtitle: 'Dark by default. System follows your device',
@@ -1747,7 +1748,7 @@ class _AppearanceTab extends StatelessWidget {
             ),
         ],
       )),
-      if (Liquid.offered) _Part('Liquid Glass', 'Blur, bending, light, colour, movement and quality', Icons.water_drop_outlined, (context) => const _GlassSettings()),
+      _Part('Liquid Glass', 'Blur, bending, light, colour, movement and quality', Icons.water_drop_outlined, (context) => const _GlassSettings()),
       _Part('Home', 'Cards, rows, the hero, and titles not out yet', Icons.home_outlined, (context) => const Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [_HomeLookSection(), _UnreleasedSection()],
@@ -1817,6 +1818,137 @@ class _UnreleasedSection extends StatelessWidget {
   );
 }
 
+/// Settings > Appearance > Look: what is behind the pages.
+class _BackgroundRow extends StatelessWidget {
+  const _BackgroundRow();
+
+  static const _dark = [('black', 'Black'), ('0B1020', 'Midnight'), ('101418', 'Graphite'), ('0D1A14', 'Forest'), ('1A0F1E', 'Plum'), ('1C1210', 'Cocoa')];
+  static const _light = [('white', 'White'), ('F3EFE6', 'Paper'), ('E8EEF7', 'Mist')];
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<String>(
+    valueListenable: AppSettings.pageBack,
+    builder: (context, value, _) {
+      final all = [('', 'The artwork'), ..._dark, if (!PlatformDetector.isTV()) ..._light];
+      final own = value.isNotEmpty && !all.any((c) => c.$1 == value);
+      return _Row(
+        title: 'Background',
+        subtitle: value.isEmpty
+            ? 'The light of the artwork a page is about, blurred. Or pick one colour for every page'
+            : '${own ? 'Your own colour, #$value' : all.firstWhere((c) => c.$1 == value).$2}, on every page',
+        below: Wrap(
+          spacing: 10,
+          runSpacing: 10,
+          children: [
+            for (final (c, name) in all) _BackSwatch(value: c, name: name, on: c == value),
+            _BackSwatch(value: own ? value : null, name: 'Your own colour', on: own, onTap: () => _own(context, value)),
+          ],
+        ),
+      );
+    },
+  );
+
+  Future<void> _own(BuildContext context, String now) async {
+    final v = await showVyseDialog<String>(context: context, builder: (context) => _ColourDialog(start: now));
+    if (v != null) unawaited(Future.microtask(() => AppSettings.pageBack.set(v)));
+  }
+}
+
+class _BackSwatch extends StatelessWidget {
+  const _BackSwatch({required this.value, required this.name, required this.on, this.onTap});
+  final String? value;
+  final String name;
+  final bool on;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final v = value;
+    final fill = switch (v) { null || '' => null, 'black' => Colors.black, 'white' => Colors.white, _ => Color(0xFF000000 | (int.tryParse(v, radix: 16) ?? 0)) };
+    final rim = VyseColors.ink.withValues(alpha: .22);
+    return Pressable(
+      onTap: onTap ?? () => AppSettings.pageBack.set(v ?? ''),
+      tooltip: name,
+      focusRadius: 20,
+      builder: (context, hovered, _) => Container(
+        width: 40,
+        height: 40,
+        // (a line round it, or the one the page has already would be a hole)
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: fill ?? (v == '' ? null : VyseColors.ink.withValues(alpha: hovered ? .16 : .08)),
+          gradient: v == '' ? const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF8E3B5E), Color(0xFF3A3A78), Color(0xFF1C5C5A)]) : null,
+          border: fill == null ? null : Border.all(color: rim),
+        ),
+        child: on || (v == null)
+            ? Icon(on ? Icons.check_rounded : Icons.colorize_rounded, size: 19, color: fill == null ? (v == '' ? Colors.white : VyseColors.text) : (fill.computeLuminance() > .3 ? Colors.black : Colors.white))
+            : null,
+      ),
+    );
+  }
+}
+
+/// A colour by its hue, its richness and its lightness. Pops its six hex digits.
+class _ColourDialog extends StatefulWidget {
+  const _ColourDialog({required this.start});
+  final String start;
+
+  @override
+  State<_ColourDialog> createState() => _ColourDialogState();
+}
+
+class _ColourDialogState extends State<_ColourDialog> {
+  late HSLColor _c = HSLColor.fromColor(switch (int.tryParse(widget.start, radix: 16)) { null => const Color(0xFF12203A), final v => Color(0xFF000000 | v) });
+
+  String get _hex => (_c.toColor().toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0').toUpperCase();
+
+  Widget _slider(String title, double value, double max, double step, HSLColor Function(double) to) => Row(
+    children: [
+      SizedBox(width: 78, child: Text(title, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600))),
+      Expanded(
+        child: DpadSlider(
+          value: value,
+          max: max,
+          step: step,
+          onChanged: (v) => setState(() => _c = to(v)),
+          child: Slider(value: value, max: max, onChanged: (v) => setState(() => _c = to(v))),
+        ),
+      ),
+    ],
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final colour = _c.toColor();
+    final words = colour.computeLuminance() > .3 ? Colors.black : Colors.white;
+    return VyseAlertDialog(
+      title: const Text('Your own colour'),
+      content: SizedBox(
+        width: 360,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              height: 84,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(color: colour, borderRadius: BorderRadius.circular(20)),
+              child: Text('#$_hex', style: TextStyle(color: words, fontSize: 16, fontWeight: FontWeight.w700)),
+            ),
+            const SizedBox(height: 14),
+            _slider('Colour', _c.hue, 360, 10, _c.withHue),
+            _slider('Richness', _c.saturation, 1, .05, _c.withSaturation),
+            _slider('Lightness', _c.lightness, 1, .02, _c.withLightness),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+        FilledButton(onPressed: () => Navigator.pop(context, _hex), child: const Text('Use it')),
+      ],
+    );
+  }
+}
+
 /// Settings > Appearance > Title pages.
 class _TitlePagesSection extends StatelessWidget {
   const _TitlePagesSection();
@@ -1825,6 +1957,21 @@ class _TitlePagesSection extends StatelessWidget {
   Widget build(BuildContext context) => _Section(
     title: 'Title pages',
     children: [
+      _Row(
+        title: 'Layout',
+        subtitle: 'New: the artwork in a frame beside the words. Old: the artwork behind the whole page',
+        below: _Segmented<String>(
+          setting: AppSettings.detailsPage,
+          options: const ['new', 'old'],
+          label: (l) => l == 'old' ? 'Old' : 'New',
+        ),
+      ),
+      if (TrailerFrame.offered)
+        _Row(
+          title: 'Play trailers by themselves',
+          subtitle: 'On the new page, in the frame, with no sound until you turn it on',
+          trailing: _Toggle(AppSettings.trailerAuto),
+        ),
       _Row(
         title: 'Complete franchise',
         subtitle: "A film's page lists every film of its series, numbered in release order, in a Franchise tab",

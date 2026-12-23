@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vyse_tv/core/lean.dart';
+import 'package:vyse_tv/core/liquid.dart';
 import 'package:vyse_tv/core/nav.dart' show rootNavigatorKey;
 import 'package:vyse_tv/core/theme.dart';
 import 'package:vyse_tv/data/app_settings.dart';
@@ -18,6 +19,8 @@ import 'package:vyse_tv/screens/home/home_page.dart';
 import 'package:vyse_tv/screens/player/player_chrome.dart' show PlayKey;
 import 'package:vyse_tv/screens/player/sources_page.dart';
 import 'package:vyse_tv/screens/search/search_page.dart';
+import 'package:vyse_tv/data/audiobooks/audiobook_downloads.dart';
+import 'package:vyse_tv/data/downloads/downloads.dart';
 import 'package:vyse_tv/data/live_tv/sports_schedule.dart';
 import 'package:vyse_tv/data/sources/addons.dart';
 import 'package:vyse_tv/screens/audiobooks/audiobooks_page.dart';
@@ -329,6 +332,21 @@ final showcase = <String, Future<void> Function(WidgetTester t)>{
     addTearDown(() => AudiobooksPage.debugSearch = null);
     await seven.phase7Pages['Audiobooks']!(t);
   },
+  'downloads_book': (t) async {
+    await t.runAsync(() => downloadBook(Bed.books[0], Bed.bookChapters));
+    addTearDown(() async {
+      for (final d in savedBooks().values.expand((l) => l).toList()) {
+        await Downloads.instance.remove(d);
+      }
+    });
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 700)));
+    await _page(t, 'downloads');
+    await Bed.settle(t, rounds: 3);
+  },
+  'audiobook_page': (t) async {
+    await Bed.pumpShell(t);
+    await seven.phase7Pages['Audiobooks, a book']!(t);
+  },
   'novels': (t) => _page(t, 'novels'),
   'radio': (t) => _page(t, 'radio'),
   'party': nine.phase9Pages['Party']!,
@@ -336,6 +354,23 @@ final showcase = <String, Future<void> Function(WidgetTester t)>{
   'party_chat': nine.phase9Pages['Party, a conversation']!,
   // the other looks people choose
   'light_home': (t) => _in(t, mode: 'light', () => Bed.pumpShell(t)),
+  'old_film': (t) => _old(t, () async {
+    await Bed.pumpShell(t);
+    await Bed.push(t, DetailsPage(media: Bed.catalogue[0]));
+    await Bed.settle(t, rounds: 4);
+  }),
+  'old_series': (t) => _old(t, () async {
+    await Bed.pumpShell(t);
+    await Bed.push(t, DetailsPage(media: Bed.catalogue[81]));
+    await Bed.settle(t, rounds: 4);
+  }),
+  'back_white_home': (t) => _on(t, 'white', () => Bed.pumpShell(t)),
+  'back_plum_home': (t) => _on(t, '1A0F1E', () => Bed.pumpShell(t)),
+  'back_black_film': (t) => _on(t, 'black', () async {
+    await Bed.pumpShell(t);
+    await Bed.push(t, DetailsPage(media: Bed.catalogue[0]));
+    await Bed.settle(t, rounds: 4);
+  }),
   'light_film': (t) => _in(t, mode: 'light', () async {
     await Bed.pumpShell(t);
     await Bed.push(t, DetailsPage(media: Bed.catalogue[0]));
@@ -427,6 +462,18 @@ final showcase = <String, Future<void> Function(WidgetTester t)>{
   },
 };
 
+Future<void> _old(WidgetTester t, Future<void> Function() page) async {
+  AppSettings.detailsPage.set('old');
+  addTearDown(() => AppSettings.detailsPage.set('new'));
+  await page();
+}
+
+Future<void> _on(WidgetTester t, String back, Future<void> Function() page) async {
+  AppSettings.pageBack.set(back);
+  addTearDown(() => AppSettings.pageBack.set(''));
+  await page();
+}
+
 /// One test per page, so a page that breaks is named and the rest are still taken.
 /// [also]: more screens for the player's pages alone (a phone on its side, a small window).
 void showcaseTests(TargetPlatform as, List<Screen> screens, {List<Screen> also = const []}) {
@@ -436,8 +483,8 @@ void showcaseTests(TargetPlatform as, List<Screen> screens, {List<Screen> also =
     testWidgets(e.key, (t) async {
       final tv = OnScreens.current == Screens.tv;
       if (tv) Lean.debugOn = true;
-      AppSettings.liquidGlass.set(_glass);
-      addTearDown(() => AppSettings.liquidGlass.set(false));
+      Liquid.choice.set(_glass);
+      addTearDown(() => Liquid.choice.set(false));
       addTearDown(() => Lean.debugOn = null);
       final over = await Bed.overflows(() async {
         await e.value(t);

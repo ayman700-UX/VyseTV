@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../../core/baked_gradient.dart';
+import '../../core/compat.dart' show tickersOn;
 import '../../core/layout.dart';
 import '../../core/look.dart';
 import '../../core/nav.dart';
@@ -37,6 +38,7 @@ import '../../core/platform/apple_tv.dart';
 import '../../core/platform/platform_detector.dart' show PlatformDetector;
 import '../../core/platform/tizen_tv.dart' show LinuxTv;
 import '../../widgets/dialogs/update_dialog.dart';
+import '../../widgets/liquid_lens.dart' show LiquidTop;
 import '../../widgets/common.dart';
 import '../../widgets/tv.dart';
 import '../../widgets/dialogs/p2p_consent.dart';
@@ -491,6 +493,7 @@ class _AppShellState extends State<AppShell> {
       _inBar = NavLayout.shows(id);
     });
     _section.value = id;
+    _gone.value = _tops[id] ?? 0;
     DiscordStatus.section.value = id;
     DiscordStatus.inSettings.value = _settingsOpen > 0;
   }
@@ -628,6 +631,27 @@ class _AppShellState extends State<AppShell> {
     }
   }
 
+  /// How far the page has gone up under the status bar, 0 to 1 ([LiquidTop] melts it away there).
+  final _gone = ValueNotifier<double>(0);
+  final _tops = <String, double>{};
+
+  bool _scrolled(ScrollMetrics at, BuildContext? from) {
+    // (the page's own, not a list or a row within it)
+    if (at.axis != Axis.vertical || from == null || !at.hasViewportDimension || at.viewportDimension < MediaQuery.sizeOf(context).height * .7 || !tickersOn(from)) return false;
+    final gone = (at.pixels / 28).clamp(0.0, 1.0);
+    _tops[_current] = gone;
+    if (gone == _gone.value) return false;
+    // (said during layout, when nothing may be built again)
+    if (SchedulerBinding.instance.schedulerPhase == SchedulerPhase.persistentCallbacks) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _gone.value = gone;
+      });
+    } else {
+      _gone.value = gone;
+    }
+    return false;
+  }
+
   /// The now-playing bar, out of the way of the Radio page's own card while it shows.
   Widget _nowPlaying() => ValueListenableBuilder<int>(
     valueListenable: RadioMiniBar.pagesOpen,
@@ -688,7 +712,7 @@ class _AppShellState extends State<AppShell> {
           // (the bottom bar only while it is there: a conversation or a room hides it)
           child: ValueListenableBuilder<int>(
             valueListenable: _barHiders,
-            child: DpadRegion(node: _pageRegion, child: page),
+            child: DpadRegion(node: _pageRegion, child: Liquid.on ? NotificationListener<ScrollMetricsNotification>(onNotification: (n) => _scrolled(n.metrics, n.context), child: NotificationListener<ScrollUpdateNotification>(onNotification: (n) => _scrolled(n.metrics, n.context), child: page)) : page),
             builder: (context, hiders, region) => DpadInsets(
               insets: full > 0
                   ? EdgeInsets.zero
@@ -702,6 +726,19 @@ class _AppShellState extends State<AppShell> {
           ),
         ),
         if (full == 0) ...[
+        if (Liquid.on && Layout.windowChrome(context) > 0)
+          Positioned(
+            left: 0,
+            right: 0,
+            top: 0,
+            height: Layout.windowChrome(context) + 26,
+            child: IgnorePointer(
+              child: ValueListenableBuilder<double>(
+                valueListenable: _gone,
+                builder: (context, gone, _) => LiquidTop(solid: Layout.windowChrome(context) * .55, shown: gone),
+              ),
+            ),
+          ),
         if (!phone) ...[
           // Darkens the page behind the labels while the rail is open; tapping outside on touch
           // foldables/tablets dismisses focus so the rail closes again.
@@ -1524,6 +1561,18 @@ class _BottomBarState extends State<BottomBar> {
   // ── the sliding bar: every section, in a bar that slides sideways ──
 
   static const _itemW = 74.0;
+
+  /// The glass bar's drop is as far from the bar's end as from its top and foot, 4, and reaches a
+  /// little into the tabs beside it.
+  static const _dropIn = EdgeInsets.symmetric(horizontal: -5, vertical: 4);
+
+  /// The room round the glass bar: as much under it as beside it, where the system leaves that
+  /// free (a line to swipe, not three buttons).
+  static EdgeInsets _clear(BuildContext context) {
+    final foot = MediaQuery.paddingOf(context).bottom;
+    final round = foot > 34.5 ? 12.0 : (foot * .62).clamp(12.0, 21.0);
+    return EdgeInsets.fromLTRB(round, 14, round, foot > 34.5 ? foot + 8 : round);
+  }
   final _scroll = ScrollController();
 
   /// Where the section on screen sits in the bar, -1 when the bar doesn't have it.
@@ -1639,7 +1688,7 @@ class _BottomBarState extends State<BottomBar> {
         ),
       ),
       Padding(
-        padding: EdgeInsets.fromLTRB(12, 14, 12, math.max(10, MediaQuery.paddingOf(context).bottom)),
+        padding: Liquid.on ? _clear(context) : EdgeInsets.fromLTRB(12, 14, 12, math.max(10, MediaQuery.paddingOf(context).bottom)),
         child: _slidingBar(context),
       ),
     ]);
@@ -1650,7 +1699,7 @@ class _BottomBarState extends State<BottomBar> {
       return _gives(LiquidPane(
         radius: 33,
         tint: .06,
-        light: .4,
+        light: .55,
         loose: true,
         child: SizedBox(
           height: 66,
@@ -1661,10 +1710,10 @@ class _BottomBarState extends State<BottomBar> {
             clipBehavior: Clip.none,
             controller: _scroll,
             scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 6),
+            padding: const EdgeInsets.symmetric(horizontal: 9),
             child: LiquidTrack(
               selected: widget.selected,
-              inset: const EdgeInsets.symmetric(horizontal: 1, vertical: 5),
+              inset: _dropIn,
               anywhere: false,
               onPick: _picked,
               onHeld: _hold,
@@ -1723,18 +1772,18 @@ class _BottomBarState extends State<BottomBar> {
       final moreOn = more.any((m) => m.id == widget.selected);
       Widget spot(String id, Widget child) => Expanded(child: LiquidSpot(id: id, child: child));
       return Padding(
-        padding: EdgeInsets.fromLTRB(12, 14, 12, math.max(10, bottom)),
+        padding: _clear(context),
         child: _gives(LiquidPane(
           radius: 33,
           tint: .06,
-          light: .4,
+          light: .55,
           loose: true,
-          padding: const EdgeInsets.symmetric(horizontal: 6),
+          padding: const EdgeInsets.symmetric(horizontal: 9),
           child: SizedBox(
             height: 66,
             child: LiquidTrack(
               selected: moreOn ? 'more' : widget.selected,
-              inset: const EdgeInsets.symmetric(horizontal: 1, vertical: 5),
+              inset: _dropIn,
               onPick: _picked,
               onHeld: _hold,
               lit: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [

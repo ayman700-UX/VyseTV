@@ -217,7 +217,42 @@ class Tmdb {
           ? 'credits,videos,recommendations,similar,content_ratings'
           : 'credits,videos,recommendations,similar,release_dates',
     });
+    await findTrailer(json, tv: m.isTv, get: _get);
     return MediaDetails.fromJson(m, json);
+  }
+
+  /// A title whose answer [json] has no trailer: looked for where TMDB may have filed it instead,
+  /// in the title's own language and, for a show, with its newest season and its first. What is
+  /// found joins its videos. Never keeps the page long, nor fails it.
+  @visibleForTesting
+  static Future<void> findTrailer(
+    Map<String, dynamic> json, {
+    required bool tv,
+    required Future<Map<String, dynamic>> Function(String path, [Map<String, String> query]) get,
+  }) async {
+    List<Map<String, dynamic>> of(Object? j) => [
+      if (j is Map && j['results'] is List)
+        for (final v in j['results'] as List)
+          if (v is Map<String, dynamic>) v,
+    ];
+    bool trailer(Map<String, dynamic> v) => v['site'] == 'YouTube' && (v['type'] == 'Trailer' || v['type'] == 'Teaser');
+    final has = of(json['videos']);
+    if (has.any(trailer)) return;
+    final own = json['original_language'], path = '/${tv ? 'tv' : 'movie'}/${json['id']}';
+    final seasons = [
+      if (tv && json['seasons'] is List)
+        for (final s in json['seasons'] as List)
+          if (s is Map && s['season_number'] is int && (s['season_number'] as int) > 0) s['season_number'] as int,
+    ]..sort();
+    final query = {'include_video_language': {'en', if (own is String && own.isNotEmpty) own, 'null'}.join(',')};
+    final found = await Future.wait([
+      for (final p in {path, if (seasons.isNotEmpty) ...{'$path/season/${seasons.last}', '$path/season/${seasons.first}'}})
+        get('$p/videos', query).timeout(const Duration(seconds: 3)).then(of, onError: (Object _) => const <Map<String, dynamic>>[]),
+    ]);
+    final keys = {for (final v in has) v['key']};
+    json['videos'] = {
+      'results': [...has, for (final v in found.expand((l) => l)) if (keys.add(v['key'])) v],
+    };
   }
 
   /// The title's logo artwork (English or language-neutral), if TMDB has one.

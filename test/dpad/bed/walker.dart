@@ -354,7 +354,7 @@ class Walker {
     }
 
     // R3: no traps. Work back from the navbar along the recorded moves.
-    bool navbar(Place p) => isNavbar?.call(p) ?? RegExp(r'_RailItem|_RailProfile|_BottomItem').hasMatch(p.label);
+    bool navbar(Place p) => isNavbar?.call(p) ?? RegExp(r'_RailItem|_RailProfile|_BottomItem|_SlideItem').hasMatch(p.label);
     final back = <String, Set<String>>{};
     report.moves.forEach((from, tos) {
       for (final to in tos.values) {

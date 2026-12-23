@@ -198,7 +198,9 @@ class HeroCarouselState extends State<HeroCarousel> {
               child: ListenableBuilder(
                 listenable: widget.scroll,
                 builder: (context, child) {
-                  final off = widget.scroll.hasClients
+                  // (filling the window; in its frame it goes up whole, as a card does: sliding
+                  // and darkening inside one, it left a dark box)
+                  final off = widget.immersive && widget.scroll.hasClients
                       ? widget.scroll.offset.clamp(0.0, widget.height)
                       : 0.0;
                   final fade = (off / widget.height).clamp(0.0, 1.0) * .8;

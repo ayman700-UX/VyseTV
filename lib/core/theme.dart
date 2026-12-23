@@ -113,7 +113,43 @@ String? get appFont => defaultTargetPlatform == TargetPlatform.windows ? 'Segoe 
 /// picked in Settings > Appearance in the accents. Solid: the theme seeds every colour, and the
 /// default theme follows [system] (Material You, or Windows' accent) where there is one, the
 /// logo's monochrome where there isn't.
-ColorScheme schemeFor(Brightness brightness, {ColorScheme? system}) {
+ColorScheme schemeFor(Brightness brightness, {ColorScheme? system}) => _onColour(_schemeFor(brightness, system));
+
+/// The colour picked to be behind every page (Settings > Appearance > Background), null: the light
+/// of the artwork. A TV's words are light, so a light colour is left out there.
+Color? get pageColour {
+  final v = AppSettings.pageBack.value;
+  if (v.isEmpty) return null;
+  final c = switch (v) { 'black' => const Color(0xFF000000), 'white' => const Color(0xFFFFFFFF), _ => Color(0xFF000000 | (int.tryParse(v, radix: 16) ?? 0)) };
+  return tvLook && _isLight(c) ? const Color(0xFF000000) : c;
+}
+
+bool _isLight(Color c) => c.computeLuminance() > .3;
+
+/// Light or dark, as [pageColour] has it.
+Brightness? get pageBrightness => switch (pageColour) { null => null, final c => _isLight(c) ? Brightness.light : Brightness.dark };
+
+/// [s] on [pageColour], its surfaces the same steps from it as they are from black or white.
+ColorScheme _onColour(ColorScheme s) {
+  final back = pageColour;
+  if (back == null || pageBrightness != s.brightness) return s;
+  if (back == s.surface) return s;
+  final ink = s.brightness == Brightness.light ? const Color(0xFF000000) : const Color(0xFFFFFFFF);
+  Color step(double much) => Color.lerp(back, ink, much)!;
+  return s.copyWith(
+    surface: back,
+    onSurfaceVariant: step(.74),
+    outline: step(.56),
+    outlineVariant: step(.2),
+    surfaceContainerLowest: back,
+    surfaceContainerLow: step(.04),
+    surfaceContainer: step(.07),
+    surfaceContainerHigh: step(.11),
+    surfaceContainerHighest: step(.16),
+  );
+}
+
+ColorScheme _schemeFor(Brightness brightness, ColorScheme? system) {
   final picked = AppSettings.theme;
   if (!AppSettings.solidStyle) return glowScheme(picked.color, brightness);
   if (picked.id != 'vyse') return _onBlack(ColorScheme.fromSeed(seedColor: picked.color, brightness: brightness));
@@ -389,7 +425,7 @@ ColorScheme monoScheme(Brightness brightness) => brightness == Brightness.dark
 ThemeData _tvTheme() {
   final picked = AppSettings.theme;
   // (VyseTV's own style: its black, its typeface and the accent, here too)
-  final scheme = AppSettings.solidStyle ? _onBlack(tvColorScheme(seed: picked.id == 'vyse' ? null : picked.color)) : glowScheme(picked.color, Brightness.dark);
+  final scheme = _onColour(AppSettings.solidStyle ? _onBlack(tvColorScheme(seed: picked.id == 'vyse' ? null : picked.color)) : glowScheme(picked.color, Brightness.dark));
   final base = ThemeData(
     useMaterial3: true,
     colorScheme: scheme,

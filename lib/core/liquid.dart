@@ -11,30 +11,31 @@ import 'platform/platform_detector.dart' show PlatformDetector;
 import 'theme.dart';
 
 /// Liquid Glass (Settings > Appearance > Look): controls and panels of clear, bright-edged glass
-/// that stretches and settles as it moves. A look beside VyseTV's own, off unless chosen, and
-/// never on a TV of any kind, whatever the setting says (it travels with the account).
+/// that stretches and settles as it moves. A look beside VyseTV's own, off unless chosen. A TV has
+/// a choice of its own ([choice]), off too: a phone's travels with the account.
 ///
 /// What draws it: small controls are painted ([LiquidDecoration], through `Look.box`); what floats
 /// over a page is live glass (widgets/liquid.dart); over a video nothing can see the picture
 /// behind Flutter, so the glass there is painted as well.
 abstract final class Liquid {
-  static bool get on => AppSettings.liquidGlass.value && offered;
+  static bool get on => choice.value;
 
-  /// Whether this device has the choice at all.
-  static bool get offered => !PlatformDetector.isTV();
+  /// This device's switch, and how finely it draws.
+  static Setting<bool> get choice => PlatformDetector.isTV() ? AppSettings.glassTv : AppSettings.liquidGlass;
+  static Setting<String> get quality => PlatformDetector.isTV() ? AppSettings.glassTvQuality : AppSettings.glassQuality;
 
   /// Painted glass instead of live. On Automatic: only the weakest devices (2 GB of memory or less). Every other
   /// phone gets the lens, one small shader (widgets/liquid_lens.dart), and paint only if it turns
   /// out not to keep up.
   /// Chosen in Settings, whatever is chosen holds.
-  static bool get paintedOnly => switch (AppSettings.glassQuality.value) {
+  static bool get paintedOnly => switch (quality.value) {
     'auto' => DevicePerformance.isReduced,
     'painted' => true,
     _ => false,
   };
 
   /// Asked for better than it comes: the small controls of a phone get their whole light too.
-  static bool get fine => const ['high', 'ultra'].contains(AppSettings.glassQuality.value);
+  static bool get fine => const ['high', 'ultra'].contains(quality.value);
 
   // ── What is set in Settings > Appearance > Liquid Glass ──
 
@@ -84,6 +85,9 @@ abstract final class Liquid {
 
   /// A phone or a tablet: its small controls have one line of light, not a gradient each.
   static bool get handheld => defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS;
+
+  /// What may not keep up with it, and is watched: a phone, a tablet, a TV.
+  static bool get modest => handheld || PlatformDetector.isTV();
 
   /// Nothing stretches or springs: the system asks for less motion.
   static bool still(BuildContext context) => Lean.on || (MediaQuery.maybeDisableAnimationsOf(context) ?? false);
@@ -159,7 +163,7 @@ abstract final class Liquid {
 /// Tells of any change to the glass, with one listener on the settings for all there is of it.
 class _Tuned extends ChangeNotifier {
   _Tuned() {
-    Listenable.merge([...AppSettings.glassLook, AppSettings.glassQuality, AppSettings.glassKeep, AppSettings.themeId]).addListener(notifyListeners);
+    Listenable.merge([...AppSettings.glassLook, AppSettings.glassQuality, AppSettings.glassTvQuality, AppSettings.glassKeep, AppSettings.themeId]).addListener(notifyListeners);
   }
 }
 

@@ -412,7 +412,7 @@ class VyseApp extends StatelessWidget {
   Widget build(BuildContext context) => InputModeTracker(
         child: SystemColors(
           builder: (light, dark) => ListenableBuilder(
-            listenable: Listenable.merge([AppSettings.themeId, AppSettings.themeMode, AppSettings.themeStyle, AppSettings.liquidGlass]),
+            listenable: Listenable.merge([AppSettings.themeId, AppSettings.themeMode, AppSettings.themeStyle, AppSettings.pageBack, Liquid.choice]),
             builder: (context, _) => MaterialApp(
               title: 'VyseTV',
               navigatorKey: rootNavigatorKey,
@@ -421,7 +421,8 @@ class VyseApp extends StatelessWidget {
               debugShowCheckedModeBanner: false,
               theme: buildVyseTheme(brightness: Brightness.light, system: light),
               darkTheme: buildVyseTheme(brightness: Brightness.dark, system: dark),
-              themeMode: switch (tvLook ? 'dark' : AppSettings.themeMode.value) {
+              // (a background of your own says it: dark words on a light one, light on a dark)
+              themeMode: switch (tvLook ? 'dark' : pageBrightness?.name ?? AppSettings.themeMode.value) {
                 'light' => ThemeMode.light,
                 'system' => ThemeMode.system,
                 _ => ThemeMode.dark,

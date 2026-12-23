@@ -7,6 +7,7 @@ import 'package:flutter/scheduler.dart';
 
 import '../core/lean.dart';
 import '../core/theme.dart';
+import '../data/app_settings.dart';
 import '../data/net.dart' show learnedHotlinkHeaders;
 
 /// The light behind a page: black, or the artwork the page is about, blurred, dimmed and a
@@ -67,6 +68,7 @@ class _AmbientState extends State<Ambient> with SingleTickerProviderStateMixin {
     super.initState();
     _own = widget.art;
     if (_own != null) unawaited(_change());
+    AppSettings.pageBack.addListener(_picked);
   }
 
   @override
@@ -92,8 +94,16 @@ class _AmbientState extends State<Ambient> with SingleTickerProviderStateMixin {
     });
   }
 
+  /// Another background in Settings: once the app has its colours.
+  void _picked() => WidgetsBinding.instance
+    ..addPostFrameCallback((_) {
+      if (mounted) unawaited(_change());
+    })
+    ..ensureVisualUpdate();
+
   Future<void> _change() async {
-    final url = _lent ?? _own;
+    // (a colour of your own is all there is behind a page; the player's surroundings keep theirs)
+    final url = pageColour != null && !widget.dark ? null : _lent ?? _own;
     if (url == _shown) return;
     _shown = url;
     // (one already made is there at once, in the page's first frame)
@@ -121,6 +131,7 @@ class _AmbientState extends State<Ambient> with SingleTickerProviderStateMixin {
 
   @override
   void dispose() {
+    AppSettings.pageBack.removeListener(_picked);
     _wait?.cancel();
     _fade.dispose();
     super.dispose();

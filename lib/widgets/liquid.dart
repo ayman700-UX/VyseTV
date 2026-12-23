@@ -20,7 +20,7 @@ import 'liquid_lens.dart';
 
 /// What floats over a page: a drop of clear liquid that bends what is behind it
 /// (widgets/liquid_lens.dart).
-class LiquidPane extends StatelessWidget {
+class LiquidPane extends StatefulWidget {
   const LiquidPane({super.key, required this.child, this.radius = Look.panel, this.padding = EdgeInsets.zero, this.painted = false, this.dark = false, this.tint = .15, this.loose = false, this.light = 1});
   final Widget child;
   final double radius;
@@ -42,8 +42,24 @@ class LiquidPane extends StatelessWidget {
   final double light;
 
   @override
+  State<LiquidPane> createState() => _LiquidPaneState();
+}
+
+/// What a bar of tabs on this glass marks its open one with.
+class _Marks extends InheritedWidget {
+  const _Marks({required this.mark, required super.child});
+  final LiquidMark mark;
+
+  @override
+  bool updateShouldNotify(_Marks old) => old.mark != mark;
+}
+
+class _LiquidPaneState extends State<LiquidPane> {
+  final _mark = LiquidMark();
+
+  @override
   Widget build(BuildContext context) {
-    final inside = Padding(padding: padding, child: child);
+    final inside = Padding(padding: widget.padding, child: widget.painted ? widget.child : _Marks(mark: _mark, child: widget.child));
     final coming = LiquidIn.maybeOf(context);
     if (coming == null) return _at(context, 1, inside);
     return AnimatedBuilder(
@@ -59,6 +75,7 @@ class LiquidPane extends StatelessWidget {
   }
 
   Widget _at(BuildContext context, double v, Widget child) {
+    final LiquidPane(:radius, :painted, :dark, :tint, :light, :loose) = widget;
     final round = BorderRadius.circular(radius);
     return Stack(
       fit: StackFit.passthrough,
@@ -84,7 +101,7 @@ class LiquidPane extends StatelessWidget {
                       );
                     },
                   )
-                : LiquidDrop(radius: radius, dark: dark, dense: tint, shown: v, light: light),
+                : LiquidDrop(radius: radius, dark: dark, dense: tint, shown: v, light: light, mark: _mark),
           ),
         ),
         // (the lens draws its own light)
@@ -1266,6 +1283,32 @@ class LiquidTrack extends StatefulWidget {
 }
 
 class _LiquidTrackState extends State<LiquidTrack> with TickerProviderStateMixin {
+  /// The glass this lies on, when it can mark the open tab itself.
+  LiquidMark? _glass;
+  (RRect, double)? _marked;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final now = context.dependOnInheritedWidgetOfExactType<_Marks>()?.mark;
+    if (now == _glass) return;
+    if (_glass?.where == _where) _glass!.where = null;
+    _glass = now;
+    if (widget.lit != null) now?.where = _where;
+  }
+
+  (RRect, double)? _where(RenderObject glass) {
+    final m = _marked, me = _key.currentContext?.findRenderObject();
+    if (m == null || me == null || !me.attached || !glass.attached) return null;
+    return (m.$1.shift(MatrixUtils.transformPoint(me.getTransformTo(glass), Offset.zero)), m.$2);
+  }
+
+  /// The drop on [r], a choice's own box.
+  Rect _within(Rect r) => widget.inset.deflateRect(r).inflate(widget.lit == null ? 0 : (AppSettings.glassTabSize.value - 100) * .08);
+
+  /// The corners of a drop as large as [r].
+  Radius _corners(Rect r) => Radius.circular(math.min(widget.radius, r.shortestSide / 2) * (widget.lit == null ? 1 : Liquid.of(AppSettings.glassTabRound).clamp(0.0, 1.0)));
+
   late final _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 620), value: 1);
   final _spots = <Object?, BuildContext>{};
   final _key = GlobalKey();
@@ -1394,6 +1437,7 @@ class _LiquidTrackState extends State<LiquidTrack> with TickerProviderStateMixin
 
   @override
   void dispose() {
+    if (_glass?.where == _where) _glass!.where = null;
     _pull.dispose();
     _c.dispose();
     _tick.dispose();
@@ -1415,7 +1459,7 @@ class _LiquidTrackState extends State<LiquidTrack> with TickerProviderStateMixin
     final lit = widget.lit, tabs = lit != null;
     Rect? drop() {
       final r = _last;
-      return r == null ? null : widget.inset.deflateRect(r).inflate(_swells * lifted);
+      return r == null ? null : _within(r).inflate(_swells * lifted);
     }
 
     final track = _Spots(
@@ -1448,7 +1492,7 @@ class _LiquidTrackState extends State<LiquidTrack> with TickerProviderStateMixin
                   final up = lifted;
                   if (up <= 0) return const SizedBox.shrink();
                   return LiquidDrop(
-                    radius: widget.radius,
+                    radius: tabs ? _corners(drop() ?? Rect.zero).x : widget.radius,
                     clear: true,
                     dark: true,
                     shown: up,
@@ -1547,7 +1591,7 @@ class _RenderWithin extends RenderProxyBox {
       if (!look.inside) super.paint(context, offset);
       return;
     }
-    final body = Path()..addRRect(RRect.fromRectAndRadius(r, Radius.circular(math.min(look.state.widget.radius, r.shortestSide / 2))));
+    final body = Path()..addRRect(RRect.fromRectAndRadius(r, look.state._corners(r)));
     final all = (Offset.zero & size).inflate(40);
     final path = look.inside ? body : Path.combine(PathOperation.difference, Path()..addRect(all), body);
     _cut.layer = context.pushClipPath(needsCompositing, offset, all, path, super.paint, oldLayer: _cut.layer);
@@ -1621,6 +1665,7 @@ class _DropPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final w = s.widget;
+    s._marked = null;
     final t = s._c.value;
     final from = t < 1 ? s._start : null;
     var strength = 1.0;
@@ -1663,11 +1708,16 @@ class _DropPainter extends CustomPainter {
 
   void _draw(Canvas canvas, Rect r, double strength) {
     final w = s.widget;
-    r = w.inset.deflateRect(r);
+    r = s._within(r);
     if (r.width <= 0 || r.height <= 0) return;
-    final drop = RRect.fromRectAndRadius(r, Radius.circular(math.min(w.radius, r.shortestSide / 2)));
+    final drop = RRect.fromRectAndRadius(r, s._corners(r));
+    // (live glass marks it itself, and blurs what is behind it more)
+    if (w.lit != null && s._glass != null && !LiquidLens.painted) {
+      s._marked = (drop, strength);
+      return;
+    }
     final day = VyseColors.light && !w.onDark;
-    final fill = w.color ?? (w.lit != null ? Colors.black.withValues(alpha: day ? .08 : .3) : null) ?? Colors.white.withValues(alpha: day ? .75 : .17);
+    final fill = w.color ?? (w.lit != null ? Colors.black.withValues(alpha: math.min(1, (day ? .08 : .4) * Liquid.of(AppSettings.glassTabDark))) : null) ?? Colors.white.withValues(alpha: day ? .75 : .17);
     canvas.drawRRect(drop, Paint()..color = fill.withValues(alpha: fill.a * strength));
     if (w.lit == null) Liquid.light(canvas, drop.deflate(.5), strength: strength, onLight: day);
   }

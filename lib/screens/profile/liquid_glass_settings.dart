@@ -39,7 +39,7 @@ class _GlassSettings extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ValueListenableBuilder(
-    valueListenable: AppSettings.liquidGlass,
+    valueListenable: Liquid.choice,
     builder: (context, on, _) {
       final toggle = _Section(
         title: 'Liquid Glass',
@@ -47,7 +47,7 @@ class _GlassSettings extends StatelessWidget {
           _Row(
             title: 'Liquid Glass',
             subtitle: on ? 'Move a slider and all the glass in the app follows' : 'Turn it on to choose how it looks and moves',
-            trailing: _Toggle(AppSettings.liquidGlass),
+            trailing: _Toggle(Liquid.choice),
           ),
         ],
       );
@@ -109,8 +109,27 @@ class _GlassDials extends StatelessWidget {
             title: 'Light',
             children: [
               _Dial(AppSettings.glassLight, 'Edge light', 'How bright the light on the edge is', max: 250),
-              _Dial(AppSettings.glassRound, 'Light all the way round', 'The faint line between the two bright corners', max: 500),
+              _Dial(AppSettings.glassSecond, 'Second light', 'The one across from the first. 0 leaves one', max: 200),
+              _Dial(AppSettings.glassRound, 'Light all the way round', 'The faint line between the two lights', max: 500),
+              _Dial(AppSettings.glassBleed, 'How far it bleeds', 'From a hairline to a glow reaching into the glass', max: 600),
+              _Dial(AppSettings.glassReact, 'Answers to what is around it', 'The edge brightens beside something bright, dims in the dark and takes a little of the colour', max: 200),
               _Dial(AppSettings.glassAngle, 'Where the light comes from', 'From the top, clockwise', max: 350, unit: '°'),
+            ],
+          ),
+          _Section(
+            title: 'Open tab',
+            subtitle: "The tab you are on in a phone's navbar.",
+            children: [
+              _Dial(AppSettings.glassTabSize, 'Size', 'How much of the bar it fills', min: 50, max: 150),
+              _Dial(AppSettings.glassTabRound, 'Roundness', '100 is fully round', max: 100),
+              _Dial(AppSettings.glassTabDark, 'Darkness', 'How much it stands out from the bar', max: 190),
+              _Dial(AppSettings.glassTabBlur, 'Blur', 'On top of the bar\'s own', max: 300),
+            ],
+          ),
+          _Section(
+            title: 'Top of the page',
+            children: [
+              _Dial(AppSettings.glassTop, 'Blur under the status bar', 'Pages melt away as they scroll up behind the clock. 0 turns it off', max: 250),
             ],
           ),
           _Section(
@@ -146,7 +165,7 @@ class _GlassDials extends StatelessWidget {
             children: [
               _Row(
                 title: 'Quality',
-                subtitle: switch (AppSettings.glassQuality.value) {
+                subtitle: switch (Liquid.quality.value) {
                   'painted' => 'Painted: no blur or bending. The lightest there is',
                   'standard' => 'Standard: live glass, even on a device VyseTV would have painted it on',
                   'high' => 'High: smoother blur and edges, for a strong device',
@@ -156,7 +175,7 @@ class _GlassDials extends StatelessWidget {
                 below: SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   child: _Segmented<String>(
-                    setting: AppSettings.glassQuality,
+                    setting: Liquid.quality,
                     options: const ['auto', 'painted', 'standard', 'high', 'ultra'],
                     label: (q) => switch (q) {
                       'painted' => 'Painted',
@@ -168,8 +187,8 @@ class _GlassDials extends StatelessWidget {
                   ),
                 ),
               ),
-              // (only a phone or a tablet is watched)
-              if (Liquid.handheld)
+              // (a computer is not watched)
+              if (Liquid.modest)
                 _Row(
                   title: 'Never switch to painted glass',
                   subtitle: 'VyseTV drops to painted glass when the screen keeps stuttering. On, it keeps going whatever happens',
@@ -254,10 +273,11 @@ class _Swatch extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final on = AppSettings.glassColour.value == colour;
+    final setting = AppSettings.glassColour;
+    final on = setting.value == colour;
     final fill = switch (colour) { '' => null, 'accent' => VyseColors.accent, _ => Color(0xFF000000 | int.parse(colour, radix: 16)) };
     return Pressable(
-      onTap: () => AppSettings.glassColour.set(colour),
+      onTap: () => setting.set(colour),
       tooltip: name,
       focusRadius: 20,
       builder: (context, hovered, _) => Container(
@@ -373,30 +393,30 @@ class _GlassBenchState extends State<_GlassBench> with SingleTickerProviderState
             children: [
               LiquidPane(
                 radius: 32,
+                tint: .06,
+                light: .55,
                 loose: true,
-                padding: const EdgeInsets.all(5),
+                padding: const EdgeInsets.symmetric(horizontal: 9),
                 child: LiquidTrack(
                   selected: _at,
+                  inset: const EdgeInsets.symmetric(horizontal: -5, vertical: 4),
+                  onPick: (id) => setState(() => _at = id! as int),
+                  lit: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [for (final (icon, name) in _tabs) _face(icon, name, true)],
+                  ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      for (final (i, (icon, name)) in const [(Icons.home_rounded, 'Home'), (Icons.explore_outlined, 'Discover'), (Icons.search_rounded, 'Search'), (Icons.movie_outlined, 'Movies')].indexed)
+                      for (final (i, (icon, name)) in _tabs.indexed)
                         LiquidSpot(
                           id: i,
                           child: Pressable(
                             onTap: () => setState(() => _at = i),
                             focusRadius: 27,
-                            builder: (context, _, _) => SizedBox(
-                              width: 70,
-                              height: 54,
-                              child: Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  Icon(icon, size: 21, color: i == _at ? VyseColors.text : VyseColors.textSoft),
-                                  const SizedBox(height: 3),
-                                  Text(name, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: i == _at ? VyseColors.text : VyseColors.textSoft)),
-                                ],
-                              ),
+                            builder: (context, _, _) => ValueListenableBuilder(
+                              valueListenable: LiquidTrack.moving(context) ?? _never,
+                              builder: (context, on, _) => _face(icon, name, i == _at && !on),
                             ),
                           ),
                         ),
@@ -429,6 +449,25 @@ class _GlassBenchState extends State<_GlassBench> with SingleTickerProviderState
       ],
     ),
   );
+
+  static final _never = ValueNotifier(false);
+  static const _tabs = [(Icons.home_rounded, 'Home'), (Icons.explore_rounded, 'Discover'), (Icons.search_rounded, 'Search'), (Icons.movie_rounded, 'Movies')];
+
+  Widget _face(IconData icon, String name, bool lit) {
+    final color = lit ? VyseColors.accent : VyseColors.text;
+    return SizedBox(
+      width: 70,
+      height: 62,
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(icon, size: 24, color: color),
+          const SizedBox(height: 2),
+          Text(name, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: color)),
+        ],
+      ),
+    );
+  }
 
   Widget _try(Key? key, String label, VoidCallback onTap) => Pressable(
     key: key,

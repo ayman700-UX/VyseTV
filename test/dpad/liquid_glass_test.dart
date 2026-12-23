@@ -190,7 +190,7 @@ void main() {
       Focus.of(t.element(find.ancestor(of: find.byType(Slider).last, matching: find.byType(ExcludeFocus)).first)).requestFocus();
       await Bed.settle(t, rounds: 2);
       final passed = <String>{};
-      for (var i = 0; i < 40 && !passed.contains('Blur'); i++) {
+      for (var i = 0; i < 60 && !passed.contains('Blur in menus and pop-ups'); i++) {
         await t.sendKeyEvent(LogicalKeyboardKey.arrowUp);
         await Bed.settle(t, rounds: 2);
         final f = FocusManager.instance.primaryFocus!;
@@ -200,7 +200,7 @@ void main() {
         final label = t.widgetList<Semantics>(find.ancestor(of: dial.first, matching: find.byType(Semantics))).map((x) => x.properties.label).whereType<String>().first;
         passed.add(label);
       }
-      expect(passed, containsAll(['Speed', 'Glass over a video', 'Brightness', 'Tint', 'Edge light', 'Edge thickness', 'Bending', 'Blur']), reason: 'Up stops at every slider');
+      expect(passed, containsAll(['Speed', 'Glass over a video', 'Brightness', 'Tint', 'Edge light', 'Edge thickness', 'Bending', 'Roundness', 'Second light', 'Blur in menus and pop-ups']), reason: 'Up stops at every slider');
       await show(find.text('Speed', skipOffstage: false));
       await t.tap(find.text('Try a menu'));
       await Bed.settle(t, rounds: 4);
