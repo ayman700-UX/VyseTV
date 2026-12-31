@@ -5451,5 +5451,8 @@
   "Every episode": "모든 에피소드",
   "Mark all unwatched?": "모두 시청하지 않음으로 표시할까요?",
   "Every episode of {title} goes back to unwatched, here and on Trakt or Simkl if you use them.": "{title}의 모든 에피소드가 여기와 연결된 Trakt 또는 Simkl에서 시청하지 않음으로 돌아가요.",
-  "All watched": "모두 시청함"
+  "All watched": "모두 시청함",
+  "Android TV Watch Next": "Android TV 이어서 보기",
+  "Show in-progress titles and next episodes in your TV launcher's Watch Next row. Turning this off clears VyseTV's cards": "시청 중인 작품과 다음 에피소드를 TV 런처의 이어서 보기 행에 표시합니다. 끄면 VyseTV 카드가 모두 삭제됩니다",
+  "This title is no longer available to resume": "이 작품은 더 이상 이어서 재생할 수 없습니다"
 }

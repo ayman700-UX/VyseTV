@@ -53,7 +53,9 @@ import '../../data/playback/understood.dart';
 import '../../widgets/ambient.dart' show lightColour;
 import '../../mpv/mpv.dart' as pz;
 import '../../mpv/support/relay_log.dart';
+import '../../data/playback/watch_next.dart';
 import '../../data/playback/watch_progress.dart';
+import '../home/up_next.dart';
 import '../../data/trackers/media_ref.dart';
 import '../../data/trackers/tracker_hub.dart';
 import '../../data/subtitles/auto_sync.dart';
@@ -812,7 +814,10 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
       ..add(_player.streams.playing.listen((v) {
         if (_pipOk) unawaited(pz.Pip.setAutoReady(v && !widget.mini, width: _videoW > 0 ? _videoW : 16, height: _videoH > 0 ? _videoH : 9));
         if (mounted) setState(() => _playing = v);
-        if (!v) _saveProgress();
+        if (!v) {
+          _saveProgress();
+          WatchNext.flush();
+        }
         if (v) _track(playing: true);
         if (v) _discord();
         _partyReport();
@@ -1074,6 +1079,7 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     unawaited(_display.restore());
     _scanTimer?.cancel();
     _saveProgress();
+    WatchNext.flush();
     if (widget.server case final s?) unawaited(s.close()); // tells the server, then its pages reload
     TrackerHub.playerClosed(this);
     _torrentTimer?.cancel();
@@ -6438,9 +6444,13 @@ class _PlayerPageState extends State<_PlayerView> with WidgetsBindingObserver {
     _savedAt = DateTime.now();
     // an anime episode (or film) watched to VyseTV's "finished" point: AniList
     // hear about it
+    final finishedNow = _position.value.inMilliseconds >= d.inMilliseconds * WatchProgress.finishedAt;
+    if (finishedNow && ep != null && m.isTv) {
+      UpNext.lookUp(WatchProgress.entries.value);
+    }
     final anime = widget.anime;
     final n = ep?.number ?? (anime?.anime.isMovie == true ? 1 : null);
-    if (anime != null && n != null && _position.value.inMilliseconds >= d.inMilliseconds * WatchProgress.finishedAt) {
+    if (anime != null && n != null && finishedNow) {
       TrackerHub.animeEpisodeFinished(anime.anime, n);
     }
     _track();

@@ -5451,5 +5451,8 @@
   "Every episode": "Semua episode",
   "Mark all unwatched?": "Tandai semua belum ditonton?",
   "Every episode of {title} goes back to unwatched, here and on Trakt or Simkl if you use them.": "Semua episode {title} akan dikembalikan ke belum ditonton, di sini serta di Trakt atau Simkl jika Anda menggunakannya.",
-  "All watched": "Semua sudah ditonton"
+  "All watched": "Semua sudah ditonton",
+  "Android TV Watch Next": "Android TV Tonton Berikutnya",
+  "Show in-progress titles and next episodes in your TV launcher's Watch Next row. Turning this off clears VyseTV's cards": "Tampilkan judul yang sedang ditonton dan episode berikutnya di baris Tonton Berikutnya peluncur TV Anda. Menonaktifkan ini menghapus kartu VyseTV",
+  "This title is no longer available to resume": "Judul ini tidak lagi tersedia untuk dilanjutkan"
 }

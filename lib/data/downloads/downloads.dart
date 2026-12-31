@@ -31,6 +31,7 @@ import '../manga/sites/manga_site.dart' show siteUA;
 import '../app_settings.dart';
 import '../net.dart';
 import '../playback/stream_proxy.dart';
+import '../playback/watch_next.dart';
 import '../subtitles/subtitles.dart' show exactLanguage;
 import '../sources/torrents.dart';
 
@@ -731,6 +732,7 @@ class Downloads extends ChangeNotifier {
   Future<void> remove(DownloadItem d) async {
     _jobs.remove(d.id)?.stop();
     _items.remove(d);
+    WatchNext.removeDownload(d.id);
     _release(d);
     _changed(save: true);
     _pump();
@@ -754,6 +756,7 @@ class Downloads extends ChangeNotifier {
     d
       ..positionMs = position.inMilliseconds
       ..durationMs = duration.inMilliseconds;
+    WatchNext.syncDownload(d);
     unawaited(_save());
   }
 

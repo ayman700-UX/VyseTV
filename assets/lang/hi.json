@@ -5451,5 +5451,8 @@
   "Every episode": "हर एपिसोड",
   "Mark all unwatched?": "सभी को नहीं देखा मार्क करें?",
   "Every episode of {title} goes back to unwatched, here and on Trakt or Simkl if you use them.": "{title} का हर एपिसोड फिर से 'नहीं देखा' हो जाएगा, यहाँ और अगर आप इस्तेमाल करते हैं तो Trakt या Simkl पर भी।",
-  "All watched": "सब देखा हुआ"
+  "All watched": "सब देखा हुआ",
+  "Android TV Watch Next": "Android TV वॉच नेक्स्ट",
+  "Show in-progress titles and next episodes in your TV launcher's Watch Next row. Turning this off clears VyseTV's cards": "अपने टीवी लॉन्चर की वॉच नेक्स्ट पंक्ति में चल रहे शीर्षक और अगले एपिसोड दिखाएँ। इसे बंद करने पर VyseTV के कार्ड हट जाते हैं",
+  "This title is no longer available to resume": "यह शीर्षक फिर से शुरू करने के लिए अब उपलब्ध नहीं है"
 }

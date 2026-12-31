@@ -5451,5 +5451,8 @@
   "Every episode": "Κάθε επεισόδιο",
   "Mark all unwatched?": "Σήμανση όλων ως μη προβληθέντα;",
   "Every episode of {title} goes back to unwatched, here and on Trakt or Simkl if you use them.": "Κάθε επεισόδιο του «{title}» επιστρέφει σε μη προβληθέν, εδώ και στο Trakt ή στο Simkl αν τα χρησιμοποιείτε.",
-  "All watched": "Όλα προβλήθηκαν"
+  "All watched": "Όλα προβλήθηκαν",
+  "Android TV Watch Next": "Android TV Επόμενα για προβολή",
+  "Show in-progress titles and next episodes in your TV launcher's Watch Next row. Turning this off clears VyseTV's cards": "Εμφάνιση τίτλων σε εξέλιξη και επόμενων επεισοδίων στη σειρά Επόμενα για προβολή του TV launcher. Η απενεργοποίηση διαγράφει τις κάρτες του VyseTV",
+  "This title is no longer available to resume": "Αυτός ο τίτλος δεν είναι πλέον διαθέσιμος για συνέχιση"
 }

@@ -5451,5 +5451,8 @@
   "Every episode": "所有剧集",
   "Mark all unwatched?": "全部标记为未看？",
   "Every episode of {title} goes back to unwatched, here and on Trakt or Simkl if you use them.": "《{title}》的所有剧集都会恢复为未看，如果你使用 Trakt 或 Simkl，也会同步更改。",
-  "All watched": "已全部看完"
+  "All watched": "已全部看完",
+  "Android TV Watch Next": "Android TV 接下来观看",
+  "Show in-progress titles and next episodes in your TV launcher's Watch Next row. Turning this off clears VyseTV's cards": "在电视启动器的「接下来观看」行中显示正在观看的影片和下一集。关闭此项将清除 VyseTV 的卡片",
+  "This title is no longer available to resume": "此影片已无法继续播放"
 }

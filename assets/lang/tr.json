@@ -5451,5 +5451,8 @@
   "Every episode": "Tüm bölümler",
   "Mark all unwatched?": "Tümü izlenmedi olarak işaretlensin mi?",
   "Every episode of {title} goes back to unwatched, here and on Trakt or Simkl if you use them.": "{title} yapımının tüm bölümleri burada ve kullanıyorsan Trakt veya Simkl üzerinde tekrar izlenmedi durumuna döner.",
-  "All watched": "Tümü izlendi"
+  "All watched": "Tümü izlendi",
+  "Android TV Watch Next": "Android TV Sıradaki İzlenecekler",
+  "Show in-progress titles and next episodes in your TV launcher's Watch Next row. Turning this off clears VyseTV's cards": "Yarım kalan yapımları ve sonraki bölümleri TV başlatıcınızın Sıradaki İzlenecekler satırında gösterir. Kapatıldığında VyseTV kartları temizlenir",
+  "This title is no longer available to resume": "Bu içerik artık kaldığı yerden devam ettirilemiyor"
 }

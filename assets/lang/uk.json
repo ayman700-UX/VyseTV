@@ -5451,5 +5451,8 @@
   "Every episode": "Усі серії",
   "Mark all unwatched?": "Позначити всі непереглянутими?",
   "Every episode of {title} goes back to unwatched, here and on Trakt or Simkl if you use them.": "Усі серії «{title}» знову стануть непереглянутими — тут, а також на Trakt чи Simkl, якщо ви ними користуєтеся.",
-  "All watched": "Усе переглянуто"
+  "All watched": "Усе переглянуто",
+  "Android TV Watch Next": "Android TV «Дивитися далі»",
+  "Show in-progress titles and next episodes in your TV launcher's Watch Next row. Turning this off clears VyseTV's cards": "Показувати розпочаті назви та наступні серії у рядку «Дивитися далі» лаунчера ТВ. Вимкнення очищає картки VyseTV",
+  "This title is no longer available to resume": "Цей матеріал більше недоступний для відновлення перегляду"
 }

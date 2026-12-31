@@ -623,6 +623,9 @@ Future<String?> _menuFor(BuildContext card, SavedSet s, Offset? at, {bool select
   ]);
 }
 
+/// Plays a finished downloaded film or episode where it was left (used by Downloads and Watch Next).
+Future<void> playDownloadItem(BuildContext context, DownloadItem d) => _play(context, d);
+
 /// Plays a finished film or episode where it was left. (A song goes through [_playSongs].)
 Future<void> _play(BuildContext context, DownloadItem d) async {
   final exists = d.isFolder ? await File('${d.path}${Platform.pathSeparator}index.m3u8').exists() : await File(d.path).exists();
