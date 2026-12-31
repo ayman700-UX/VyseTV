@@ -68,6 +68,9 @@ class MainActivity : FlutterActivity() {
   // Upstream's "open in another player" (vyse/external_player)
   private val externalPlayerChannel = ExternalPlayerChannel(this)
 
+  // VyseTV: Android TV Watch Next (Continue Watching) cards (vyse/watch_next)
+  private var watchNextManager: WatchNextManager? = null
+
   private var autoPipReady = false
   private var autoPipWidth = 16
   private var autoPipHeight = 9
@@ -88,8 +91,9 @@ class MainActivity : FlutterActivity() {
   private var imeLeakRestartBudget = 0
   private var lastImeLeakRestartUptime = 0L
 
-  // Incoming deep links (`vysetv://bubble?...` from QR codes or share links)
+  // Incoming deep links (`vysetv://bubble?...` or `vysetv://play?...` from Watch Next)
   private var deepLinkChannel: MethodChannel? = null
+  private var deepLinkReady = false
   private var pendingDeepLink: String? = null
 
   private fun extractDeepLink(intent: Intent?): String? {
@@ -111,7 +115,7 @@ class MainActivity : FlutterActivity() {
     setIntent(intent)
     val link = extractDeepLink(intent) ?: return
     val ch = deepLinkChannel
-    if (ch != null) {
+    if (deepLinkReady && ch != null) {
       ch.invokeMethod("onLink", link)
     } else {
       pendingDeepLink = link
@@ -505,6 +509,9 @@ class MainActivity : FlutterActivity() {
     externalPlayerChannel.attach(flutterEngine.dartExecutor.binaryMessenger)
     // VyseTV: music and audiobooks in the media notification and on the lock screen (phones)
     NowPlayingBridge.attach(flutterEngine.dartExecutor.binaryMessenger, this)
+    // VyseTV: Android TV Watch Next (Continue Watching) cards (TV launchers)
+    watchNextManager?.dispose()
+    watchNextManager = WatchNextManager(this).also { it.attach(flutterEngine.dartExecutor.binaryMessenger) }
 
     // VyseTV: game controllers (see dispatchGenericMotionEvent). The app says whether its
     // setting has them on, at its start and whenever that changes.
@@ -665,10 +672,12 @@ class MainActivity : FlutterActivity() {
       }
     }
 
-    // VyseTV: deep links (`vysetv://bubble?...` scanned with phone camera or tapped in browser)
+    // VyseTV: deep links (`vysetv://bubble?...` or `vysetv://play?...` from Watch Next)
+    deepLinkReady = false
     deepLinkChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "vyse/deep_link").also { ch ->
       ch.setMethodCallHandler { call, result ->
         if (call.method == "getInitialLink") {
+          deepLinkReady = true
           val link = pendingDeepLink
           pendingDeepLink = null
           result.success(link)
@@ -835,6 +844,10 @@ class MainActivity : FlutterActivity() {
 
   override fun onDestroy() {
     externalPlayerChannel.dispose()
+    if (TvDetection.isTv(this)) {
+      watchNextManager?.dispose()
+      watchNextManager = null
+    }
     watchGamepads(false)
     super.onDestroy()
     alive--

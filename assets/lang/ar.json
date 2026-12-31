@@ -5452,5 +5452,8 @@
   "Every episode": "كل الحلقات",
   "Mark all unwatched?": "تحديد الكل كغير مُشاهَد؟",
   "Every episode of {title} goes back to unwatched, here and on Trakt or Simkl if you use them.": "تعود كل حلقات {title} إلى غير مُشاهَدة هنا وفي Trakt أو Simkl إن كنت تستخدمهما.",
-  "All watched": "شوهدت كلها"
+  "All watched": "شوهدت كلها",
+  "Android TV Watch Next": "المشاهدة التالية على Android TV",
+  "Show in-progress titles and next episodes in your TV launcher's Watch Next row. Turning this off clears VyseTV's cards": "إظهار العناوين قيد المشاهدة والحلقات التالية في صف المشاهدة التالية بمشغّل التلفاز. إيقاف هذا الخيار يمسح بطاقات VyseTV",
+  "This title is no longer available to resume": "لم يعد هذا العنوان متاحاً للاستئناف"
 }

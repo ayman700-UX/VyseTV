@@ -5451,5 +5451,8 @@
   "Every episode": "Toate episoadele",
   "Mark all unwatched?": "Marchezi toate ca nevizionate?",
   "Every episode of {title} goes back to unwatched, here and on Trakt or Simkl if you use them.": "Fiecare episod din {title} revine la nevizionat, aici și pe Trakt sau Simkl dacă le folosești.",
-  "All watched": "Toate vizionate"
+  "All watched": "Toate vizionate",
+  "Android TV Watch Next": "Android TV Urmărește în continuare",
+  "Show in-progress titles and next episodes in your TV launcher's Watch Next row. Turning this off clears VyseTV's cards": "Afișează titlurile începute și episoadele următoare în rândul Urmărește în continuare al launcher-ului TV. Dezactivarea șterge cardurile VyseTV",
+  "This title is no longer available to resume": "Acest titlu nu mai este disponibil pentru reluare"
 }

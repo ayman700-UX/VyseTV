@@ -5451,5 +5451,8 @@
   "Every episode": "Mọi tập",
   "Mark all unwatched?": "Đánh dấu tất cả chưa xem?",
   "Every episode of {title} goes back to unwatched, here and on Trakt or Simkl if you use them.": "Mọi tập của {title} sẽ trở về chưa xem, tại đây và trên Trakt hoặc Simkl nếu bạn dùng.",
-  "All watched": "Đã xem tất cả"
+  "All watched": "Đã xem tất cả",
+  "Android TV Watch Next": "Android TV Xem tiếp",
+  "Show in-progress titles and next episodes in your TV launcher's Watch Next row. Turning this off clears VyseTV's cards": "Hiển thị các nội dung đang xem và tập tiếp theo trong hàng Xem tiếp trên trình khởi chạy TV. Tắt tùy chọn này sẽ xóa các thẻ của VyseTV",
+  "This title is no longer available to resume": "Nội dung này không còn khả dụng để tiếp tục phát"
 }

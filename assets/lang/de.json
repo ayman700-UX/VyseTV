@@ -5451,5 +5451,8 @@
   "Every episode": "Alle Folgen",
   "Mark all unwatched?": "Alle als ungesehen markieren?",
   "Every episode of {title} goes back to unwatched, here and on Trakt or Simkl if you use them.": "Jede Folge von {title} wird wieder als ungesehen markiert — hier und bei Trakt oder Simkl, sofern verbunden.",
-  "All watched": "Alle gesehen"
+  "All watched": "Alle gesehen",
+  "Android TV Watch Next": "Android TV Weiterschauen",
+  "Show in-progress titles and next episodes in your TV launcher's Watch Next row. Turning this off clears VyseTV's cards": "Begonnene Titel und nächste Folgen in der Weiterschauen-Zeile deines TV-Launchers anzeigen. Beim Ausschalten werden die Karten von VyseTV gelöscht",
+  "This title is no longer available to resume": "Dieser Titel kann nicht mehr fortgesetzt werden"
 }

@@ -5451,5 +5451,8 @@
   "Every episode": "すべてのエピソード",
   "Mark all unwatched?": "すべて未視聴にしますか？",
   "Every episode of {title} goes back to unwatched, here and on Trakt or Simkl if you use them.": "{title}のすべてのエピソードが未視聴に戻ります。TraktやSimklを使っている場合は、そちらにも反映されます。",
-  "All watched": "すべて視聴済み"
+  "All watched": "すべて視聴済み",
+  "Android TV Watch Next": "Android TV 次に観る",
+  "Show in-progress titles and next episodes in your TV launcher's Watch Next row. Turning this off clears VyseTV's cards": "視聴中の作品や次のエピソードをTVランチャーの「次に観る」行に表示します。オフにするとVyseTVのカードが削除されます",
+  "This title is no longer available to resume": "この作品は再開できなくなりました"
 }

@@ -521,6 +521,11 @@ class AppSettings {
   // account and nothing you watch). This device's own, never synced.
   static final usageCount = Setting<bool>('device.usageCount', true);
 
+  // Android TV and Google TV: publish in-progress titles and next episodes to the TV launcher's
+  // Watch Next (Continue Watching) row (data/playback/watch_next.dart). This device's own,
+  // never synced.
+  static final androidTvWatchNext = Setting<bool>('device.androidTvWatchNext', true);
+
   static List<Setting<Object?>> get _all => [
         displayName, avatarUrl, avatarLabel, language, themeId, themeMode, themeStyle, pageBack, ...ambientLook, liquidGlass, ...glassLook, glassQuality, glassKeep, glassTv, glassTvQuality, phoneNav, uiScale, navOrder, navOff,
         homeCards, homeCardSize, homeHero, homeCategories, homeLogos, homeNames, homeAddonRows, homePluginRows, franchise, detailsPage, trailerAuto, unreleased, playerLook,
@@ -535,7 +540,7 @@ class AppSettings {
         torrentMemory, torrentPreload, torrentConnections, torrentUpload, torrentTrackers, publicTrackers, myListGrid, myListSort, partyMembers, partySounds, partyMuted, animeAdult, animeAudio,
         usenetAllowPrivate, usenetSearchUserAgent, usenetDownloadUserAgent, usenetFallback, usenetFallbackMax, usenetHoleFilling, usenetMaxMissing,
         usenetMaxConsecutiveMissing, usenetPrefetch, usenetCacheNzb, usenetFastMkv, usenetFastNzb, usenetPrewarm, usenetProfile, usenetReadAhead, usenetMaxConnections,
-        dns, dnsUrl, discord, discordTitles, gamepad, usageCount,
+        dns, dnsUrl, discord, discordTitles, gamepad, usageCount, androidTvWatchNext,
         preferredQuality, autoNextSeconds, audioLanguage, audioServers, downloadFolder, smoothMotion, videoBrightness, contentWarning, lastSources,
       ];
 

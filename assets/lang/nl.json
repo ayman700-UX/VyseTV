@@ -5451,5 +5451,8 @@
   "Every episode": "Elke aflevering",
   "Mark all unwatched?": "Alles als onbekeken markeren?",
   "Every episode of {title} goes back to unwatched, here and on Trakt or Simkl if you use them.": "Elke aflevering van {title} gaat terug naar onbekeken, zowel hier als op Trakt of Simkl als je die gebruikt.",
-  "All watched": "Alles bekeken"
+  "All watched": "Alles bekeken",
+  "Android TV Watch Next": "Android TV Verder kijken",
+  "Show in-progress titles and next episodes in your TV launcher's Watch Next row. Turning this off clears VyseTV's cards": "Toon titels waarmee je bezig bent en volgende afleveringen in de rij Verder kijken van je tv-launcher. Uitschakelen wist de kaarten van VyseTV",
+  "This title is no longer available to resume": "Deze titel is niet langer beschikbaar om te hervatten"
 }

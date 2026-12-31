@@ -5451,5 +5451,8 @@
   "Every episode": "Varje avsnitt",
   "Mark all unwatched?": "Markera alla som osedda?",
   "Every episode of {title} goes back to unwatched, here and on Trakt or Simkl if you use them.": "Alla avsnitt av {title} återställs till osedda, här och på Trakt eller Simkl om du använder dem.",
-  "All watched": "Alla sedda"
+  "All watched": "Alla sedda",
+  "Android TV Watch Next": "Android TV Fortsätt titta",
+  "Show in-progress titles and next episodes in your TV launcher's Watch Next row. Turning this off clears VyseTV's cards": "Visa påbörjade titlar och nästa avsnitt i raden Fortsätt titta i din TV-launcher. Stänger du av detta rensas VyseTV:s kort",
+  "This title is no longer available to resume": "Den här titeln är inte längre tillgänglig att återuppta"
 }
